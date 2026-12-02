@@ -367,6 +367,18 @@ function fmtRange(start,end) {
   return `${startStr}–${fmt(end)}`;
 }
 function fmtDate(date) { return date.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}); }
+// Native date inputs render in the OS locale (mm/dd on a US-region Mac). Show dd/mm/yyyy
+// ourselves, with the real input invisibly on top so the browser's calendar picker still works.
+function UKDateInput({value,onChange,style}) {
+  return (
+    <span style={{...style,position:"relative",display:"inline-flex",alignItems:"center",cursor:"pointer",color:value?style?.color:"#6b7280"}}>
+      {value?value.split("-").reverse().join("/"):"dd/mm/yyyy"}
+      <input type="date" value={value||""} onChange={onChange} aria-label="Date"
+        onClick={e=>{try{e.currentTarget.showPicker?.();}catch{/* not supported */}}}
+        style={{position:"absolute",inset:0,width:"100%",height:"100%",opacity:0,cursor:"pointer",border:"none",padding:0,margin:0}}/>
+    </span>
+  );
+}
 const CURRENCIES = [
   {code:"GBP", symbol:"£"}, {code:"USD", symbol:"$"}, {code:"EUR", symbol:"€"},
   {code:"AUD", symbol:"A$"}, {code:"CAD", symbol:"C$"}, {code:"CHF", symbol:"Fr"},
@@ -5227,7 +5239,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 style={{...inpStyle,flex:1}}/>
             </div>
             <div style={{fontSize:9,color:T.dimText,marginBottom:3}}>Expected payment date</div>
-            <input type="date" value={incomeFormState.data.expectedDate}
+            <UKDateInput value={incomeFormState.data.expectedDate}
               onChange={e=>setIncomeFormState(s=>({...s,data:{...s.data,expectedDate:e.target.value}}))}
               style={{...inpStyle,width:"100%",marginBottom:6,boxSizing:"border-box"}}/>
             <select value={incomeFormState.data.recurrence}
@@ -5744,13 +5756,13 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                   {rs?.mode==='receiving'?(
                     <div style={{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}}>
                       <input type="number" placeholder="Amount" value={rs.amount||''} onChange={e=>setReconcileState(s=>({...s,[ev.id]:{...s[ev.id],amount:e.target.value}}))} style={{...inpStyle,width:90}}/>
-                      <input type="date" value={rs.date||''} onChange={e=>setReconcileState(s=>({...s,[ev.id]:{...s[ev.id],date:e.target.value}}))} style={inpStyle}/>
+                      <UKDateInput value={rs.date||''} onChange={e=>setReconcileState(s=>({...s,[ev.id]:{...s[ev.id],date:e.target.value}}))} style={inpStyle}/>
                       <button onClick={()=>{const amt=parseFloat(rs.amount);setIncomeEvents(evs=>evs.map(e=>e.id===ev.id?{...e,status:'received',receivedAmount:!isNaN(amt)?amt:e.amount,receivedDate:rs.date?new Date(rs.date):new Date()}:e));setReconcileState(s=>({...s,[ev.id]:null}));}} style={{padding:"4px 10px",background:"#22c55e",color:"#fff",border:"none",borderRadius:5,fontSize:11,fontWeight:700,cursor:"pointer"}}>✓ Confirm</button>
                       <button onClick={()=>setReconcileState(s=>({...s,[ev.id]:null}))} style={{padding:"4px 8px",background:"none",color:T.dimText,border:`1px solid ${T.dimBorder}`,borderRadius:5,fontSize:11,cursor:"pointer"}}>✕</button>
                     </div>
                   ):rs?.mode==='delaying'?(
                     <div style={{display:"flex",gap:5,alignItems:"center"}}>
-                      <input type="date" value={rs.date||''} onChange={e=>setReconcileState(s=>({...s,[ev.id]:{...s[ev.id],date:e.target.value}}))} style={inpStyle}/>
+                      <UKDateInput value={rs.date||''} onChange={e=>setReconcileState(s=>({...s,[ev.id]:{...s[ev.id],date:e.target.value}}))} style={inpStyle}/>
                       <button onClick={()=>{if(!rs.date)return;setIncomeEvents(evs=>evs.map(e=>e.id===ev.id?{...e,expectedDate:new Date(rs.date)}:e));setReconcileState(s=>({...s,[ev.id]:null}));}} style={{padding:"4px 10px",background:"#6366f1",color:"#fff",border:"none",borderRadius:5,fontSize:11,fontWeight:700,cursor:"pointer"}}>Update date</button>
                       <button onClick={()=>setReconcileState(s=>({...s,[ev.id]:null}))} style={{padding:"4px 8px",background:"none",color:T.dimText,border:`1px solid ${T.dimBorder}`,borderRadius:5,fontSize:11,cursor:"pointer"}}>✕</button>
                     </div>
@@ -6071,7 +6083,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 <div style={{display:"flex",flexDirection:"column",gap:10,marginBottom:16}}>
                   <input placeholder="Label (Salary, freelance, etc.)" value={wizardForm.label} onChange={e=>setWizardForm(f=>({...f,label:e.target.value}))} style={{padding:"12px",background:"#0f0e1a",border:"1px solid #2d2a6e",borderRadius:8,color:"#e0e7ff",fontSize:16,outline:"none"}}/>
                   <input type="number" placeholder="Amount (£)" value={wizardForm.amount} onChange={e=>setWizardForm(f=>({...f,amount:e.target.value}))} style={{padding:"12px",background:"#0f0e1a",border:"1px solid #2d2a6e",borderRadius:8,color:"#e0e7ff",fontSize:16,outline:"none"}}/>
-                  <input type="date" value={wizardForm.expectedDate} onChange={e=>setWizardForm(f=>({...f,expectedDate:e.target.value}))} style={{padding:"12px",background:"#0f0e1a",border:"1px solid #2d2a6e",borderRadius:8,color:"#e0e7ff",fontSize:16,outline:"none"}}/>
+                  <UKDateInput value={wizardForm.expectedDate} onChange={e=>setWizardForm(f=>({...f,expectedDate:e.target.value}))} style={{padding:"12px",background:"#0f0e1a",border:"1px solid #2d2a6e",borderRadius:8,color:"#e0e7ff",fontSize:16,outline:"none"}}/>
                   <select value={wizardForm.recurrence} onChange={e=>setWizardForm(f=>({...f,recurrence:e.target.value}))} style={{padding:"12px",background:"#0f0e1a",border:"1px solid #2d2a6e",borderRadius:8,color:"#e0e7ff",fontSize:16,outline:"none"}}>
                     <option value="none">One-off</option>
                     <option value="weekly">Weekly</option>

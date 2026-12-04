@@ -3897,6 +3897,11 @@ function CashFlowScreen({transactions, categories, onGoToReview, showReviewPromp
   const [showStockSetup, setShowStockSetup] = useState(false);
   const [stocks, setStocks] = useState(()=>{try{return JSON.parse(localStorage.getItem("abound_stocks_v1")||"[]");}catch{return[];}});
   const [stockData, setStockData] = useState({});
+  // Latest "balance today" the user typed in, per account: {[account]:{date:"YYYY-MM-DD",balance}}.
+  // Card balances are stored negative, matching statement balances.
+  const [balanceCheckins, setBalanceCheckins] = useState(()=>{try{return JSON.parse(localStorage.getItem("abound_balance_checkins")||"{}");}catch{return{};}});
+  function saveBalanceCheckins(next){setBalanceCheckins(next);try{localStorage.setItem("abound_balance_checkins",JSON.stringify(next));}catch{}}
+  const [balanceForm, setBalanceForm] = useState(null);
   const [includeStocksInCash, setIncludeStocksInCash] = useState(()=>localStorage.getItem("abound_include_stocks_in_cash")==="true");
   function toggleIncludeStocksInCash(){setIncludeStocksInCash(v=>{const next=!v;try{localStorage.setItem("abound_include_stocks_in_cash",next?"true":"false");}catch{}return next;});}
   function openStocks(){if(!isPremium()){setShowPremiumGate(true);return;}setShowStockSetup(true);}
@@ -4181,6 +4186,11 @@ function CashFlowScreen({transactions, categories, onGoToReview, showReviewPromp
   const mostRecentDate = useMemo(()=>transactions.reduce((max,t)=>t.date>max?t.date:max,new Date(0)),[transactions]);
   const actualWeeks = useMemo(()=>{const lastMonday=getWeekMonday(mostRecentDate);return Array.from({length:6},(_,i)=>{const mon=new Date(lastMonday);mon.setDate(mon.getDate()-(5-i)*7);return{key:mon.toISOString().slice(0,10),date:mon,sunday:getWeekSunday(mon)};});},[mostRecentDate]);
   const forecastWeeks = useMemo(()=>{if(!actualWeeks.length)return[];const last=actualWeeks[actualWeeks.length-1].date;return Array.from({length:12},(_,i)=>{const mon=new Date(last);mon.setDate(mon.getDate()+(i+1)*7);return{key:mon.toISOString().slice(0,10),date:mon,sunday:getWeekSunday(mon)};});},[actualWeeks]);
+  // Forecast weeks already behind us: the statement stops at mostRecentDate, but the calendar
+  // has moved on. These stay forecast-driven (no real data) but are labelled as estimates, and
+  // "today" figures are read from the end of the last one instead of the statement's last week.
+  const todayMonKey = getWeekMonday(new Date()).toISOString().slice(0,10);
+  const elapsedCount = forecastWeeks.filter(w=>w.key<todayMonKey).length;
   // Prune planned events that predate the earliest actual week (already spent/past)
   useEffect(()=>{if(!actualWeeks.length)return;const earliest=actualWeeks[0].key;setEvents(evs=>evs.filter(ev=>ev.weekKey>=earliest));},[actualWeeks]);
   const PREVIEW_COLS=3;
@@ -4467,6 +4477,18 @@ function getLastWorkingDay(year, month) {
         forecastClosing[0]=lastActualBal+netForecast[0];
         for(let i=1;i<forecastWeeks.length;i++)forecastClosing[i]=forecastClosing[i-1]+netForecast[i];
       }
+      // A balance typed in after the statement ends re-anchors the walk from that week on:
+      // the rest of that week's forecast net movement is added (pro rata), then walk forward.
+      const ci=balanceCheckins[account];
+      if(ci){
+        const ciDate=new Date(ci.date+"T12:00:00");
+        const k=ciDate>mostRecentDate?forecastWeeks.findIndex(w=>{const end=new Date(w.sunday);end.setHours(23,59,59);return ciDate>=w.date&&ciDate<=end;}):-1;
+        if(k!==-1){
+          const daysLeft=6-((ciDate.getDay()+6)%7);
+          forecastClosing[k]=ci.balance+netForecast[k]*daysLeft/7;
+          for(let i=k+1;i<forecastWeeks.length;i++)forecastClosing[i]=forecastClosing[i-1]+netForecast[i];
+        }
+      }
       return{actual:closing,forecast:forecastClosing};
     }
 
@@ -4485,32 +4507,44 @@ function getLastWorkingDay(year, month) {
       const base=sumWeek("forecast",i);
       return base===null?null:includeStocksInCash?base+(stockPortfolioWeekly.forecast[i]||0):base;
     });
-    return{actual:actualClosing,forecast:forecastClosing};
-  },[accounts,categories,actualWeeks,forecastWeeks,weeklyByAccountCat,weekBalances,forecastData,events,incomeFcstTotalByWeek,includeStocksInCash,stockPortfolioWeekly]);
+    // "Cash right now": a balance typed in this week wins; otherwise the end of the last elapsed
+    // forecast week (statement is stale), otherwise the statement's last week.
+    const todayParts=perAccount.map((p,ai)=>{
+      const ci=balanceCheckins[accounts[ai]];
+      if(ci&&ci.date>=todayMonKey&&new Date(ci.date+"T12:00:00")>mostRecentDate)return ci.balance;
+      if(elapsedCount>0)return p.forecast[elapsedCount-1];
+      return p.actual.filter(v=>v!==null).slice(-1)[0]??null;
+    }).filter(v=>v!==null&&v!==undefined);
+    let today=todayParts.length?todayParts.reduce((a,b)=>a+b,0):null;
+    if(today!==null&&includeStocksInCash)today+=(elapsedCount>0?stockPortfolioWeekly.forecast[elapsedCount-1]:stockPortfolioWeekly.actual[actualWeeks.length-1])||0;
+    return{actual:actualClosing,forecast:forecastClosing,today};
+  },[accounts,categories,actualWeeks,forecastWeeks,weeklyByAccountCat,weekBalances,forecastData,events,incomeFcstTotalByWeek,includeStocksInCash,stockPortfolioWeekly,balanceCheckins,mostRecentDate,elapsedCount,todayMonKey]);
+  const cashTodayEst=combinedClosingBalances.today;
 
   // Share the real forecast with the Insights tab so both screens tell the same story.
   useEffect(()=>{
-    const current=combinedClosingBalances.actual.filter(v=>v!==null).slice(-1)[0];
-    onForecast(current==null?null:{current,balances:combinedClosingBalances.forecast,dates:forecastWeeks.map(w=>w.date)});
-  },[combinedClosingBalances,forecastWeeks]);// eslint-disable-line react-hooks/exhaustive-deps
+    const current=cashTodayEst;
+    onForecast(current==null?null:{current,balances:combinedClosingBalances.forecast.slice(elapsedCount),dates:forecastWeeks.slice(elapsedCount).map(w=>w.date)});
+  },[combinedClosingBalances,forecastWeeks,cashTodayEst,elapsedCount]);// eslint-disable-line react-hooks/exhaustive-deps
 
   // ─── The verdict ────────────────────────────────────────────────────────────
   // One answer to the only question this app exists to answer: am I going to be
   // OK, and if not, when. Everything in the grid below is the evidence for it.
   const verdict = useMemo(()=>{
-    const horizon=Math.max(visibleForecastWeeks.length,1);
-    const fcst=combinedClosingBalances.forecast.slice(0,horizon);
-    const actualVals=combinedClosingBalances.actual.filter(v=>v!==null&&v!==undefined);
+    // Measure from this week, not the statement's last week — elapsed weeks are behind us.
+    const off=elapsedCount;
+    const fcst=combinedClosingBalances.forecast.slice(off,off+Math.max(visibleForecastWeeks.length,1));
+    const horizon=Math.max(fcst.length,1);
     const valid=fcst.filter(v=>v!==null&&v!==undefined);
-    if(!actualVals.length||!valid.length) return null;
-    const cashToday=actualVals[actualVals.length-1];
+    if(cashTodayEst===null||cashTodayEst===undefined||!valid.length) return null;
+    const cashToday=cashTodayEst;
     const endBal=valid[valid.length-1];
     const negIdx=fcst.findIndex(v=>v!==null&&v<0);
     const lowVal=Math.min(...valid);
     const lowIdx=fcst.indexOf(lowVal);
     // What's actually eating the money over the forecast horizon, biggest first.
     const allDrivers=spendCats.map(cat=>{
-      const total=fcst.reduce((s,_,i)=>s+accounts.reduce((s2,acc)=>s2+(forecastData[acc]?.[cat]?.[i]||0),0),0);
+      const total=fcst.reduce((s,_,i)=>s+accounts.reduce((s2,acc)=>s2+(forecastData[acc]?.[cat]?.[i+off]||0),0),0);
       return{cat,total,perWeek:Math.round(total/horizon)};
     }).filter(d=>d.total>0).sort((a,b)=>b.total-a.total);
     const drivers=allDrivers.slice(0,2);
@@ -4524,14 +4558,14 @@ function getLastWorkingDay(year, month) {
       horizon,cashToday,endBal,delta:endBal-cashToday,
       status:goesNegative?"negative":tight?"tight":"healthy",
       goesNegative,
-      negWeek:goesNegative?forecastWeeks[negIdx]:null,
+      negWeek:goesNegative?forecastWeeks[negIdx+off]:null,
       negAmount:goesNegative?fcst[negIdx]:null,
-      lowVal,lowWeek:forecastWeeks[lowIdx]||null,
+      lowVal,lowWeek:forecastWeeks[lowIdx+off]||null,
       lowIsEnd:lowIdx===fcst.length-1,
       weeklyOutgoings:Math.round(weeklyOutgoings),
       drivers,
     };
-  },[combinedClosingBalances,visibleForecastWeeks,forecastWeeks,forecastData,accounts,spendCats]);
+  },[combinedClosingBalances,visibleForecastWeeks,forecastWeeks,forecastData,accounts,spendCats,elapsedCount,cashTodayEst]);
 
   // Snapshot read once on mount (before the effect below overwrites it), so a returning
   // user can be told what actually moved since they last looked.
@@ -5621,7 +5655,8 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
           const lastFcstV=fcstVals.filter(v=>v!=null).slice(-1)[0];
           const fcstIsUp=lastFcstV!=null&&lastActV!=null&&lastFcstV>=lastActV;
           const fcstColor=fcstIsUp?"#22c55e":"#ef4444";
-          const todayPct=(actN-1)/Math.max(allVals.length-1,1)*100;
+          const todayIdx=Math.min(actN-1+elapsedCount,allVals.length-1);
+          const todayPct=todayIdx/Math.max(allVals.length-1,1)*100;
           const zeroY=toY(0);
           const showZeroLine=mn<0||mx>0;
           // Build act path
@@ -5663,7 +5698,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 {actPts.length>1&&<polyline points={actPts.join(' ')} stroke="#6366f1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>}
                 {fcstPts.length>1&&<polyline points={fcstPts.join(' ')} stroke={fcstColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={!isMobile?"7,4":undefined}/>}
                 {/* Today divider line */}
-                {!isMobile&&<line x1={toX(actN-1).toFixed(1)} y1={padT} x2={toX(actN-1).toFixed(1)} y2={H-padB} stroke="rgba(255,255,255,0.18)" strokeWidth="1" strokeDasharray="3,3"/>}
+                {!isMobile&&<line x1={toX(todayIdx).toFixed(1)} y1={padT} x2={toX(todayIdx).toFixed(1)} y2={H-padB} stroke="rgba(255,255,255,0.18)" strokeWidth="1" strokeDasharray="3,3"/>}
                 {/* Zero crossing dot */}
                 {zeroCrossX!=null&&!isMobile&&zeroY>=padT&&zeroY<=H-padB&&(
                   <>
@@ -5743,6 +5778,52 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
             )}
           </div>
         )}
+       {(()=>{
+          const staleDays=Math.floor((Date.now()-mostRecentDate.getTime())/86400000);
+          if(!transactions.length||(elapsedCount===0&&staleDays<7))return null;
+          const now=new Date();
+          const todayLocal=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+          const latestCi=Object.values(balanceCheckins).map(c=>c.date).sort().slice(-1)[0];
+          const freshCi=latestCi&&latestCi>=todayMonKey&&new Date(latestCi+"T12:00:00")>mostRecentDate;
+          const stmtEnd=mostRecentDate.toLocaleDateString("en-GB",{day:"numeric",month:"short"});
+          const accLabel=a=>a==="Main Account"?(accounts.length>1?"Bank account":"Balance today"):`${a} (amount owed)`;
+          function save(){
+            const next={...balanceCheckins};
+            accounts.forEach(a=>{
+              const n=parseFloat(String(balanceForm?.[a]??"").replace(/[^0-9.-]/g,""));
+              if(isNaN(n))return;
+              next[a]={date:todayLocal,balance:a==="Main Account"?n:-Math.abs(n)};
+            });
+            saveBalanceCheckins(next);setBalanceForm(null);
+          }
+          return(
+            <div style={{background:"rgba(99,102,241,0.07)",border:"1px solid rgba(99,102,241,0.25)",borderLeft:"4px solid #6366f1",borderRadius:8,padding:"8px 12px",marginBottom:10,display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+              <div style={{flex:1,minWidth:220}}>
+                {freshCi
+                  ?<span style={{fontSize:12,fontWeight:600,color:"#a5b4fc"}}>✓ Balance updated {new Date(latestCi+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"})} — forecast runs from that figure</span>
+                  :<span style={{fontSize:12,fontWeight:600,color:"#c7d2fe"}}>Your statement ends {stmtEnd}{elapsedCount>0?` — the ${elapsedCount} week${elapsedCount!==1?"s":""} since ${elapsedCount!==1?"are":"is"} estimated`:""}.</span>}
+                {!freshCi&&<span style={{fontSize:11,color:"#9ca3af",marginLeft:8}}>Enter today's balance to keep the forecast accurate, or upload a new statement.</span>}
+              </div>
+              {balanceForm?(
+                <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+                  {accounts.map(a=>(
+                    <label key={a} style={{display:"flex",alignItems:"center",gap:5,fontSize:11,color:"#9ca3af"}}>
+                      {accLabel(a)}
+                      <input inputMode="decimal" placeholder="£" value={balanceForm[a]??""} autoFocus={a===accounts[0]}
+                        onChange={e=>setBalanceForm(f=>({...f,[a]:e.target.value}))}
+                        onKeyDown={e=>{if(e.key==="Enter")save();if(e.key==="Escape")setBalanceForm(null);}}
+                        style={{...inpStyle,width:90}}/>
+                    </label>
+                  ))}
+                  <button onClick={save} style={{padding:"4px 10px",background:"#6366f1",color:"#fff",border:"none",borderRadius:5,fontSize:11,fontWeight:700,cursor:"pointer"}}>Save</button>
+                  <button onClick={()=>setBalanceForm(null)} aria-label="Cancel" style={{padding:"4px 8px",background:"none",color:T.dimText,border:`1px solid ${T.dimBorder}`,borderRadius:5,fontSize:11,cursor:"pointer"}}>✕</button>
+                </div>
+              ):(
+                <button onClick={()=>setBalanceForm({})} style={{padding:"4px 10px",background:freshCi?"none":"#6366f1",color:freshCi?"#a5b4fc":"#fff",border:freshCi?"1px solid rgba(99,102,241,0.4)":"none",borderRadius:5,fontSize:11,fontWeight:700,cursor:"pointer"}}>{freshCi?"Update":"What's your balance today?"}</button>
+              )}
+            </div>
+          );
+        })()}
        {overdueBanners.length>0&&(
           <div style={{marginBottom:12}}>
             {overdueBanners.map(ev=>{
@@ -5818,7 +5899,10 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                   const op=Math.max(0.35,1-i*0.11);
                   const isLast=i===visibleForecastWeeks.length-1;
                   return<th key={w.key} data-tour="forecast" style={{padding:isPreview?"2px 0":"2px 10px 5px",fontSize:10,fontWeight:400,color:`rgba(99,102,241,${op*0.7})`,textAlign:"right",background:T.forecastCell,borderRight:isLast?"none":`1px dashed ${T.border2}`,whiteSpace:"nowrap",...blurStyle(i)}}>
-                    {!isPreview&&<>&nbsp;</>}
+                    {isPreview?null
+                      :i<elapsedCount?<span title="This week has passed but isn't on your statement yet — figures are forecast, not actual." style={{fontSize:9,fontWeight:700,color:"#fbbf24",letterSpacing:"0.04em",cursor:"help"}}>ESTIMATED</span>
+                      :i===elapsedCount&&elapsedCount>0?<span style={{fontSize:9,fontWeight:700,color:"#a5b4fc",letterSpacing:"0.04em"}}>THIS WEEK</span>
+                      :<>&nbsp;</>}
                   </th>;
                 })}
                 <th style={{background:T.theadD,borderLeft:`2px solid ${T.border2}`,borderRight:`2px solid ${T.border2}`}}/>
@@ -5841,7 +5925,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
               {/* Cash Balance — pinned as first sticky row */}
               {(()=>{
                 const cbg="rgba(99,102,241,0.08)";
-                const currentBal=combinedClosingBalances.actual.filter(v=>v!==null).slice(-1)[0];
+                const currentBal=cashTodayEst;
                 const weeklySpend=totalActualByWeek.reduce((a,b)=>a+b,0)/Math.max(actualWeeks.length,1);
                 const runway=currentBal!=null&&weeklySpend>0?Math.round(currentBal/weeklySpend):null;
                 return(
@@ -5952,7 +6036,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
             "in 6 weeks", so the two numbers disagreed on screen). The verdict bar owns that
             message now; this keeps only the part it doesn't cover. */}
         {!isMobile&&(()=>{
-          const lastActual = combinedClosingBalances.actual.filter(v=>v!==null).slice(-1)[0];
+          const lastActual = cashTodayEst;
           if(lastActual===null||lastActual===undefined) return null;
           const portfolioValue = stocks.reduce((s,st)=>s+(st.currentValue||0),0);
           if(!(portfolioValue>0)) return null;

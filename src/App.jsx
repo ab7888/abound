@@ -286,6 +286,8 @@ const INTERCOMPANY_PATTERNS = [
   "payment to credit","payment to card","payment to amex","payment to barclaycard"
 ];
 
+const CARD_PAYMENT_RE=/american express|amex|master ?car|world master|barclaycard|credit card|card repayment|capital one|vanquis|mbna|(natwest|hsbc|lloyds|halifax|tsb) card|payment to (card|credit|amex)/i;
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function merchantLookup(narrative) {
   const n = narrative.toLowerCase().trim();
@@ -834,6 +836,9 @@ async function smartCategorise(transactions, userCategories, multipleAccounts, o
     // Person-to-person transfer (outgoing or incoming) — caught before income routing
     if (isPersonTransfer(t.narrative)) return {...t, category:"Transfers"};
     if (t.isIncome && t.account!=="Main Account") return {...t, category:"Card Repayment"};
+    // A payment from the bank to a credit card is never spending; don't leave it to the AI,
+    // which sometimes files e.g. "NW WORLD MASTERCAR" under Other Payments.
+    if (!t.isIncome && t.account==="Main Account" && CARD_PAYMENT_RE.test(t.narrative)) return {...t, category:"Card Repayment"};
     if (t.isIncome && t.account==="Main Account") {
       return {...t, category:"Income"};
     }

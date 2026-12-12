@@ -1147,6 +1147,10 @@ function IllustrationLineGraph({balances=[], accent="#6366f1", accent2="#8b5cf6"
 
 // ─── Session persistence ──────────────────────────────────────────────────────
 const SESSION_KEY = "abound_session_v1";
+// Narratives the user marked as one-off: kept in history, left out of the forecast.
+const NON_RECURRING_KEY = "abound_non_recurring";
+function loadNonRecurring() { try { return new Set(JSON.parse(localStorage.getItem(NON_RECURRING_KEY) || "[]")); } catch { return new Set(); } }
+function saveNonRecurring(set) { try { localStorage.setItem(NON_RECURRING_KEY, JSON.stringify([...set])); } catch {} }
 
 function saveSession(transactions, categories) {
   try {
@@ -2303,6 +2307,8 @@ function SortScreen({transactions, categories: initialCategories, onDone, contin
   const [mobileCatInput, setMobileCatInput] = useState("");
   const dragRef = useRef(null);
   const [undoHistory, setUndoHistory] = useState([]);
+  const [oneOffs, setOneOffs] = useState(loadNonRecurring);
+  function toggleOneOff(narrative){setOneOffs(s=>{const n=new Set(s);n.has(narrative)?n.delete(narrative):n.add(narrative);saveNonRecurring(n);return n;});}
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
   const [swipeOffset, setSwipeOffset] = useState(0);
@@ -2438,7 +2444,16 @@ function SortScreen({transactions, categories: initialCategories, onDone, contin
                     <div style={{fontSize:9,fontWeight:700,color:"#6366f1",letterSpacing:1.5,marginBottom:10}}>DRAG TO SORT · PRESS 1–{Math.min(allBuckets.length,9)} TO ASSIGN</div>
                     <div style={{fontSize:23,fontWeight:700,color:"#e0e7ff",marginBottom:8,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{topItem.narrative}</div>
                     <div style={{fontSize:44,fontWeight:800,color:"#a5b4fc",fontVariantNumeric:"tabular-nums",lineHeight:1,marginBottom:12}}>{sym}{Math.abs(Math.round(topItem.total)).toLocaleString()}</div>
-                    <div style={{fontSize:12,color:"#4b5563"}}>{topItem.count} occurrence{topItem.count>1?"s":""} in your data</div>
+                    <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
+                      <div style={{fontSize:12,color:"#4b5563"}}>{topItem.count} occurrence{topItem.count>1?"s":""} in your data</div>
+                      {(()=>{const on=oneOffs.has(topItem.narrative);return(
+                        <button onClick={e=>{e.stopPropagation();toggleOneOff(topItem.narrative);}} onMouseDown={e=>e.stopPropagation()} draggable={false}
+                          title="One-off payments stay in your history but aren't repeated in the forecast"
+                          style={{padding:"6px 12px",borderRadius:20,border:`1.5px solid ${on?"#f59e0b":"rgba(245,158,11,0.4)"}`,background:on?"rgba(245,158,11,0.18)":"transparent",color:on?"#fbbf24":"#d97706",fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>
+                          {on?"✓ One-off — won't repeat":"One-off?"}
+                        </button>
+                      );})()}
+                    </div>
                   </div>
                 )}
               </div>
@@ -3414,7 +3429,7 @@ function MainScreen({transactions: initialTransactions, categories, onStartOver,
   const [liveForecast, setLiveForecast] = useState(null);
   const [showReviewPrompt, setShowReviewPrompt] = useState(true);
   const [reviewEditCount, setReviewEditCount] = useState(0);
-  const [nonRecurring, setNonRecurring] = useState(new Set());
+  const [nonRecurring, setNonRecurring] = useState(loadNonRecurring);
   const [showInlineUpgrade, setShowInlineUpgrade] = useState(false);
   const [insightsVisited, setInsightsVisited] = useState(false);
   const [showWizardCard, setShowWizardCard] = useState(false);
@@ -3427,7 +3442,7 @@ function MainScreen({transactions: initialTransactions, categories, onStartOver,
   function goToReview(){setActiveTab("review");setShowReviewPrompt(false);}
   function goToInsights(){setInsightsVisited(true);setActiveTab("insights");}
   function onTourFinish(){if(!localStorage.getItem("abound_wizard_dismissed"))setShowWizardCard(true);}
-  function toggleNonRecurring(narrative){setNonRecurring(s=>{const n=new Set(s);n.has(narrative)?n.delete(narrative):n.add(narrative);return n;});}
+  function toggleNonRecurring(narrative){setNonRecurring(s=>{const n=new Set(s);n.has(narrative)?n.delete(narrative):n.add(narrative);saveNonRecurring(n);return n;});}
   return(
     <div style={{display:"flex",flexDirection:"column",height:"100vh",fontFamily:"'Inter',system-ui,sans-serif"}}>
       <style>{GLOBAL_CSS}</style>
@@ -5684,7 +5699,9 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
           const lastActV=actVals.filter(v=>v!=null).slice(-1)[0];
           const lastFcstV=fcstVals.filter(v=>v!=null).slice(-1)[0];
           const fcstIsUp=lastFcstV!=null&&lastActV!=null&&lastFcstV>=lastActV;
-          const fcstColor=fcstIsUp?"#22c55e":"#ef4444";
+          // Match the verdict above: red only when the balance actually goes negative. A
+          // falling-but-healthy forecast was drawn red, contradicting "You stay positive".
+          const fcstColor=verdict?.status==="negative"?"#ef4444":verdict?.status==="tight"?"#f59e0b":verdict?"#22c55e":(fcstIsUp?"#22c55e":"#ef4444");
           const todayIdx=Math.min(actN-1+elapsedCount,allVals.length-1);
           const todayPct=todayIdx/Math.max(allVals.length-1,1)*100;
           const zeroY=toY(0);

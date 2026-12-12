@@ -4829,10 +4829,10 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
     return(
       <tr className="abound-row" style={{borderBottom:`1px solid ${T.catRowBorder}`,background:"rgba(99,102,241,0.02)"}}>
         <td data-sticky-label style={{padding:"3px 4px 3px 6px",background:"rgba(99,102,241,0.02)"}}/>
-        <td data-sticky-label2 style={{padding:"3px 10px",background:"rgba(99,102,241,0.02)"}}>
+        <td data-sticky-label2 style={{padding:"7px 10px",background:"rgba(99,102,241,0.02)"}}>
           <div style={{position:"relative",display:"inline-block"}}>
             {showArrow&&<span title="Add your income so your forecast is accurate" style={{position:"absolute",top:-16,left:"50%",transform:"translateX(-50%)",fontSize:13,color:"#818cf8",animation:"incomeArrowPulse 1.5s ease-in-out infinite",pointerEvents:"none",lineHeight:1,display:"block",textAlign:"center",width:"100%"}}>↑</span>}
-            <span onClick={e=>{const r=e.currentTarget.getBoundingClientRect();openAddIncomeForm(r.left,r.bottom+4);}} style={{fontSize:10,color:"#6366f1",cursor:"pointer",fontWeight:600,opacity:0.7}} onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.7"}>+ Add income</span>
+            <span onClick={e=>{const r=e.currentTarget.getBoundingClientRect();openAddIncomeForm(r.left,r.bottom+4);}} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:12,color:"#fff",background:"#6366f1",cursor:"pointer",fontWeight:700,padding:"5px 12px",borderRadius:999,boxShadow:"0 0 0 1px rgba(165,180,252,0.35), 0 2px 10px rgba(99,102,241,0.45)",whiteSpace:"nowrap",transition:"background 0.15s"}} onMouseEnter={e=>e.currentTarget.style.background="#4f46e5"} onMouseLeave={e=>e.currentTarget.style.background="#6366f1"}>+ Add income</span>
           </div>
         </td>
         {actualWeeks.map((_,i)=><td key={i} style={{borderRight:`1px solid ${T.catRowBorder}`}}/>)}

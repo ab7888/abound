@@ -4411,43 +4411,43 @@ function getLastWorkingDay(year, month) {
         }
       });
     });
-    // Second pass: Card Repayment — amount = sum of CC spend over the 4 weeks up to repayment date
+    // Second pass: Card Repayment. Each card is repaid once a month, on the day it was last
+    // repaid, by the 4 weeks of that card's own spend. The main account's outflow is the sum of
+    // those card repayments, so each payment appears once (not once per narrative, and not
+    // summed across every card). Cards that weren't uploaded fall back to their last payment.
     const ccAccs=accounts.filter(a=>a!=="Main Account");
-    const ccSpendCats=categories.filter(c=>c!=="Income"&&c!=="Card Repayment");
-    accounts.forEach(acc=>{
-      const catTxns=transactions.filter(t=>t.account===acc&&t.category==="Card Repayment");
-      if(!catTxns.length){out[acc]["Card Repayment"]=Array(forecastWeeks.length).fill(0);return;}
-      // Which accounts' spend contributes to this repayment?
-      const spendAccs=acc==="Main Account"?ccAccs:[acc];
-      // Precompute weekly CC spend: actual weeks + forecast weeks
-      const spendActualByWeek=actualWeeks.map(w=>spendAccs.reduce((s,sa)=>ccSpendCats.reduce((s2,cat)=>s2+Math.abs(weeklyByAccountCat[w.key]?.[sa]?.[cat]||0),s),0));
-      const spendFcstByWeek=forecastWeeks.map((_,i)=>spendAccs.reduce((s,sa)=>ccSpendCats.reduce((s2,cat)=>s2+(out[sa]?.[cat]?.[i]||0),s),0));
-      // Get repayment day-of-month from most recent transaction per narrative
-      const byNarrative={};
-      catTxns.forEach(t=>{if(!byNarrative[t.narrative]||t.date>byNarrative[t.narrative].date)byNarrative[t.narrative]=t;});
-      const result=Array(forecastWeeks.length).fill(0);
-      Object.values(byNarrative).forEach(lastTxn=>{
-        const dom=lastTxn.date.getDate();
-        forecastWeeks.forEach((w,i)=>{
-          const d=new Date(w.date);
-          while(d<=w.sunday){
-            if(d.getDate()===dom){
-              // Sum 4 weeks of CC spend ending at this forecast week
-              let sum=0;
-              for(let off=0;off<4;off++){
-                const fi=i-off;
-                if(fi>=0) sum+=spendFcstByWeek[fi];
-                else{const ai=actualWeeks.length+fi;if(ai>=0)sum+=spendActualByWeek[ai];}
-              }
-              result[i]=Math.round(Math.abs(sum));
-              break;
-            }
-            d.setDate(d.getDate()+1);
-          }
-        });
+    const ccSpendCats=categories.filter(c=>c!=="Income"&&c!=="Card Repayment"&&c!=="Transfers");
+    const zeros=()=>Array(forecastWeeks.length).fill(0);
+    const weekOfDom=dom=>forecastWeeks.map(w=>{const d=new Date(w.date);while(d<=w.sunday){if(d.getDate()===dom)return true;d.setDate(d.getDate()+1);}return false;});
+    const latest=txns=>txns.reduce((a,t)=>!a||t.date>a.date?t:a,null);
+    const mainTotal=zeros();
+    ccAccs.forEach(acc=>{
+      const own=transactions.filter(t=>t.account===acc&&t.category==="Card Repayment");
+      const last=latest(own);
+      if(!last){out[acc]["Card Repayment"]=zeros();return;}
+      const spendActual=actualWeeks.map(w=>ccSpendCats.reduce((s,cat)=>s+Math.abs(weeklyByAccountCat[w.key]?.[acc]?.[cat]||0),0));
+      const spendFcst=forecastWeeks.map((_,i)=>ccSpendCats.reduce((s,cat)=>s+(out[acc]?.[cat]?.[i]||0),0));
+      const hits=weekOfDom(last.date.getDate());
+      const result=zeros();
+      hits.forEach((hit,i)=>{
+        if(!hit)return;
+        let sum=0;
+        for(let off=0;off<4;off++){const fi=i-off;if(fi>=0)sum+=spendFcst[fi];else{const ai=actualWeeks.length+fi;if(ai>=0)sum+=spendActual[ai];}}
+        result[i]=Math.round(sum);
       });
       out[acc]["Card Repayment"]=result;
+      result.forEach((v,i)=>{mainTotal[i]+=v;});
     });
+    if(out["Main Account"]){
+      const mainTxns=transactions.filter(t=>t.account==="Main Account"&&t.category==="Card Repayment");
+      if(!ccAccs.length&&mainTxns.length){
+        // No card statements uploaded: repeat each card payment monthly at its last amount.
+        const byNarrative={};
+        mainTxns.forEach(t=>{if(!byNarrative[t.narrative]||t.date>byNarrative[t.narrative].date)byNarrative[t.narrative]=t;});
+        Object.values(byNarrative).forEach(t=>weekOfDom(t.date.getDate()).forEach((hit,i)=>{if(hit)mainTotal[i]+=Math.round(Math.abs(t.amount));}));
+      }
+      out["Main Account"]["Card Repayment"]=mainTxns.length||ccAccs.length?mainTotal:zeros();
+    }
     // Third pass: user forecast overrides (salary changes, rent increases, etc.)
     const MONTHLY_OV_CATS=["Income","Rent","Memberships"];
     forecastOverrides.forEach(ov=>{
@@ -5042,8 +5042,10 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
     const isInvestments=cat==="Investments";
     const key=`g::${cat}`;
     const hidden=hiddenCats.has(key);
-    const actuals=actualWeeks.map(w=>Math.abs(accounts.reduce((s,acc)=>s+(weeklyByAccountCat[w.key]?.[acc]?.[cat]||0),0)));
-    const forecasts=forecastWeeks.map((_,i)=>accounts.reduce((s,acc)=>s+(forecastData[acc]?.[cat]?.[i]||0),0));
+    // A card repayment is one payment seen from two accounts; grouped, show it once (the bank side).
+    const rowAccs=cat==="Card Repayment"&&accounts.includes("Main Account")?["Main Account"]:accounts;
+    const actuals=actualWeeks.map(w=>Math.abs(rowAccs.reduce((s,acc)=>s+(weeklyByAccountCat[w.key]?.[acc]?.[cat]||0),0)));
+    const forecasts=forecastWeeks.map((_,i)=>rowAccs.reduce((s,acc)=>s+(forecastData[acc]?.[cat]?.[i]||0),0));
     const visibleForecasts=visibleForecastWeeks.map((_,i)=>forecasts[i]||0);
     const totalAct=actuals.reduce((a,b)=>a+b,0);
     const totalFcst=forecasts.reduce((a,b)=>a+b,0);

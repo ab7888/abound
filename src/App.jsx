@@ -5980,7 +5980,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
             })}
           </div>
         )}
-       <div data-tour-table style={{background:T.tableBg,borderRadius:10,border:`1px solid ${T.border}`,overflow:"auto",WebkitOverflowScrolling:"touch",boxShadow:"0 4px 32px rgba(0,0,0,0.2)",flexShrink:0,...(isMobile?{maxHeight:`calc(100vh / 0.6)`}:{})}}>
+       <div data-tour-table style={{background:T.tableBg,borderRadius:10,border:`1px solid ${T.border}`,overflow:"auto",paddingBottom:14,WebkitOverflowScrolling:"touch",boxShadow:"0 4px 32px rgba(0,0,0,0.2)",flexShrink:0,...(isMobile?{maxHeight:`calc(100vh / 0.6)`}:{})}}>
           <table style={{width:"max-content",minWidth:"1100px",borderCollapse:"collapse"}}>
             <thead ref={theadRef} style={{position:"sticky",top:0,zIndex:5}}>
               <tr style={{background:T.theadB}}>
@@ -6045,7 +6045,16 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
             <tbody>
               {/* Cash Balance — pinned as first sticky row */}
               {(()=>{
-                const cbg="rgba(99,102,241,0.15)";
+                // Solid (not a gradient): Safari paints a <tr> gradient per cell, and the row is sticky.
+                const cbgSolid=isDark?"#16133d":"#e8ebff";
+                const cbg=cbgSolid;
+                // Values sit in pills: they read as the row's "answer" without making the row taller.
+                const pill=(v,isToday,fcst)=>({display:"inline-flex",alignItems:"center",gap:4,padding:"2px 9px",borderRadius:999,fontSize:13,fontWeight:800,letterSpacing:"-0.01em",
+                  color:v===null?(isDark?"#4b5563":"#9ca3af"):v>=0?(isDark?"#34d399":"#047857"):(isDark?"#f87171":"#b91c1c"),
+                  background:v===null?"transparent":v>=0?`rgba(16,185,129,${fcst?0.1:0.16})`:`rgba(239,68,68,${fcst?0.12:0.18})`,
+                  border:v===null?"none":isToday?"1.5px solid #818cf8":`1px solid ${v>=0?`rgba(16,185,129,${fcst?0.25:0.4})`:`rgba(239,68,68,${fcst?0.3:0.45})`}`,
+                  boxShadow:isToday?"0 0 0 3px rgba(129,140,248,0.18)":"none",
+                  ...(fcst&&v!==null?{borderStyle:isToday?"solid":"dashed"}:{})});
                 const currentBal=cashTodayEst;
                 const weeklySpend=totalActualByWeek.reduce((a,b)=>a+b,0)/Math.max(actualWeeks.length,1);
                 const runway=currentBal!=null&&weeklySpend>0?Math.round(currentBal/weeklySpend):null;
@@ -6059,25 +6068,25 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                   <span onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(todayTip(weekEnd),r.left-160,r.bottom+6);}} onMouseLeave={()=>setTooltip(null)}
                     style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:14,height:14,borderRadius:"50%",background:"rgba(99,102,241,0.15)",border:"1px solid rgba(99,102,241,0.5)",color:T.accentSoft,fontSize:9,fontWeight:800,marginRight:6,cursor:"help",verticalAlign:"middle"}}>?</span>
                 );
-                const TodayTag=()=><div style={{fontSize:8.5,fontWeight:700,letterSpacing:"0.06em",color:T.accentSoft,marginTop:2}}>TODAY</div>;
+                const TodayTag=()=><div style={{fontSize:8,fontWeight:800,letterSpacing:"0.08em",color:T.accentSoft,marginTop:1,lineHeight:1}}>TODAY</div>;
                 return(
-                  <tr data-tour="cashbalance" style={{position:"sticky",top:theadH,zIndex:3,background:cbg,borderBottom:"2px solid rgba(99,102,241,0.55)",transition:"box-shadow 0.3s",animation:highlightCashBal?"cashBalPulse 1.2s ease-in-out 2":"none"}}>
-                    <td data-sticky-label colSpan={2} style={{padding:"12px 12px",fontSize:13,fontWeight:800,letterSpacing:"0.03em",color:isDark?"#a5b4fc":"#4338ca",cursor:"help",background:cbg,whiteSpace:"nowrap"}}
+                  <tr data-tour="cashbalance" style={{position:"sticky",top:theadH,zIndex:3,background:cbg,borderTop:"1px solid rgba(99,102,241,0.35)",borderBottom:"1px solid rgba(99,102,241,0.35)",transition:"box-shadow 0.3s",animation:highlightCashBal?"cashBalPulse 1.2s ease-in-out 2":"none"}}>
+                    <td data-sticky-label colSpan={2} style={{padding:"8px 12px",fontSize:12,fontWeight:800,letterSpacing:"0.06em",color:isDark?"#c7d2fe":"#3730a3",cursor:"help",background:cbgSolid,boxShadow:"inset 3px 0 0 #6366f1",whiteSpace:"nowrap"}}
                       onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(ROW_TOOLTIPS["Cash Balance"],r.left,r.bottom+6);}}
                       onMouseLeave={()=>setTooltip(null)}>
-                      CASH BALANCE <span style={{fontSize:9,color:"#4338ca",verticalAlign:"super"}}>ⓘ</span>
+                      <span style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:18,height:18,borderRadius:5,background:"linear-gradient(135deg,#6366f1,#8b5cf6)",color:"#fff",fontSize:10,fontWeight:800,marginRight:7,verticalAlign:"middle",boxShadow:"0 2px 8px rgba(99,102,241,0.45)"}}>£</span>CASH BALANCE <span style={{fontSize:9,color:isDark?"#818cf8":"#4338ca",verticalAlign:"super"}}>ⓘ</span>
                     </td>
                     {combinedClosingBalances.actual.map((v0,i)=>{const isToday=i===todayActIdx;const v=isToday?cashTodayEst:v0;return(
-                      <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#374151":v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.border}`,fontVariantNumeric:"tabular-nums",background:v!==null&&v>=0?"rgba(16,185,129,0.04)":v!==null?"rgba(239,68,68,0.04)":"transparent",boxShadow:isToday?"inset 0 0 0 1.5px rgba(165,180,252,0.45)":"none"}}>
-                        {isToday&&<TodayBadge weekEnd={null}/>}{v===null?"—":fmtMoney(v)}{isToday&&<TodayTag/>}
+                      <td key={i} style={{padding:"6px 8px",textAlign:"right",borderRight:`1px solid ${T.border}`,fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap"}}>
+                        {isToday&&<TodayBadge weekEnd={null}/>}<span style={pill(v,isToday,false)}>{v===null?"—":fmtMoney(v)}</span>{isToday&&<TodayTag/>}
                       </td>
                     );})}
                     <td style={{padding:"4px 8px",background:cbg,borderLeft:`2px solid ${T.border2}`,borderRight:`2px solid ${T.border2}`,textAlign:"right",verticalAlign:"middle"}}>
                       {runway!=null&&runway>0&&<div style={{fontSize:10,color:T.faintText,whiteSpace:"nowrap"}}>{`~${runway} wk${runway!==1?"s":""} runway`}</div>}
                     </td>
                     {visibleForecastWeeks.map((_,i)=>{const isToday=i===todayFcstIdx;const v0=combinedClosingBalances.forecast[i];const v=isToday?cashTodayEst:v0;return(
-                      <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#4b5563":v>=0?"#10b981":"#ef4444",background:v!==null&&v>=0?"rgba(16,185,129,0.06)":"rgba(239,68,68,0.06)",borderRight:`1px solid ${T.border2}`,fontVariantNumeric:"tabular-nums",boxShadow:isToday?"inset 0 0 0 1.5px rgba(165,180,252,0.45)":"none",...blurStyle(i)}}>
-                        {isToday&&<TodayBadge weekEnd={v0}/>}{v===null?"—":fmtMoney(v)}{isToday&&<TodayTag/>}
+                      <td key={i} style={{padding:"6px 8px",textAlign:"right",borderRight:`1px solid ${T.border2}`,fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap",...blurStyle(i)}}>
+                        {isToday&&<TodayBadge weekEnd={v0}/>}<span style={pill(v,isToday,true)}>{v===null?"—":fmtMoney(v)}</span>{isToday&&<TodayTag/>}
                       </td>
                     );})}
                     <td style={{background:cbg,borderLeft:`2px solid ${T.border2}`}}/>

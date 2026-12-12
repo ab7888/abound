@@ -4981,12 +4981,12 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
         )}
         <tr className="abound-row" style={{background:T.summaryRow,borderBottom:`2px solid ${T.border2}`}}>
           <td data-sticky-label style={{background:T.summaryRow}}/>
-          <td data-sticky-label2 style={{padding:"7px 12px",fontSize:11,fontWeight:800,color:T.dimText,letterSpacing:"0.04em",cursor:"help",background:T.summaryRow}}
+          <td data-sticky-label2 style={{padding:"6px 12px",fontSize:10,fontWeight:700,color:T.dimText,letterSpacing:"0.04em",cursor:"help",background:T.summaryRow}}
             onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(netMovementTip,r.left,r.bottom+6);}}
             onMouseLeave={()=>setTooltip(null)}>NET MOVEMENT <span style={{fontSize:9,color:T.dimText,verticalAlign:"super"}}>ⓘ</span></td>
-          {weeklyNetActual.map((v,i)=><td key={i} style={{padding:"5px 10px",textAlign:"right",fontSize:12,fontWeight:700,color:v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.dimBorderMid}`,fontVariantNumeric:"tabular-nums"}}>{netFmt(v)}</td>)}
+          {weeklyNetActual.map((v,i)=><td key={i} style={{padding:"5px 10px",textAlign:"right",fontSize:11,fontWeight:600,opacity:0.8,color:v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.dimBorderMid}`,fontVariantNumeric:"tabular-nums"}}>{netFmt(v)}</td>)}
           <td style={{...tdTot(false),color:weeklyNetActual.reduce((a,b)=>a+b,0)>=0?"#10b981":"#ef4444"}}>{netFmt(weeklyNetActual.reduce((a,b)=>a+b,0))}</td>
-          {visibleForecastWeeks.map((_,i)=>{const v=weeklyNetForecast[i]||0;return <td key={i} style={{padding:"5px 10px",textAlign:"right",fontSize:12,fontWeight:700,color:v>=0?"#10b981":"#ef4444",background:"rgba(99,102,241,0.04)",borderRight:`1px dashed ${T.border2}`,fontVariantNumeric:"tabular-nums",...blurStyle(i)}}>{netFmt(v)}</td>;})}
+          {visibleForecastWeeks.map((_,i)=>{const v=weeklyNetForecast[i]||0;return <td key={i} style={{padding:"5px 10px",textAlign:"right",fontSize:11,fontWeight:600,opacity:0.8,color:v>=0?"#10b981":"#ef4444",background:"rgba(99,102,241,0.04)",borderRight:`1px dashed ${T.border2}`,fontVariantNumeric:"tabular-nums",...blurStyle(i)}}>{netFmt(v)}</td>;})}
           <td style={{...tdTot(true),color:weeklyNetForecast.reduce((a,b)=>a+b,0)>=0?"#10b981":"#ef4444"}}>{netFmt(weeklyNetForecast.reduce((a,b)=>a+b,0))}</td>
           <td/>
         </tr>
@@ -5096,12 +5096,12 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
         )}
         <tr className="abound-row" style={{background:T.summaryRow,borderBottom:`2px solid ${T.border2}`}}>
           <td data-sticky-label style={{background:T.summaryRow}}/>
-          <td data-sticky-label2 style={{padding:"7px 12px",fontSize:11,fontWeight:800,color:T.dimText,letterSpacing:"0.04em",cursor:"help",background:T.summaryRow}}
+          <td data-sticky-label2 style={{padding:"6px 12px",fontSize:10,fontWeight:700,color:T.dimText,letterSpacing:"0.04em",cursor:"help",background:T.summaryRow}}
             onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(netMovementTip,r.left,r.bottom+6);}}
             onMouseLeave={()=>setTooltip(null)}>NET MOVEMENT <span style={{fontSize:9,color:T.dimText,verticalAlign:"super"}}>ⓘ</span></td>
-          {weeklyNetActual.map((v,i)=><td key={i} style={{padding:"5px 10px",textAlign:"right",fontSize:12,fontWeight:700,color:v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.dimBorderMid}`,fontVariantNumeric:"tabular-nums"}}>{netFmt(v)}</td>)}
+          {weeklyNetActual.map((v,i)=><td key={i} style={{padding:"5px 10px",textAlign:"right",fontSize:11,fontWeight:600,opacity:0.8,color:v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.dimBorderMid}`,fontVariantNumeric:"tabular-nums"}}>{netFmt(v)}</td>)}
           <td style={{...tdTot(false),color:weeklyNetActual.reduce((a,b)=>a+b,0)>=0?"#10b981":"#ef4444"}}>{netFmt(weeklyNetActual.reduce((a,b)=>a+b,0))}</td>
-          {visibleForecastWeeks.map((_,i)=>{const v=weeklyNetForecast[i]||0;return <td key={i} style={{padding:"5px 10px",textAlign:"right",fontSize:12,fontWeight:700,color:v>=0?"#10b981":"#ef4444",background:"rgba(99,102,241,0.04)",borderRight:`1px dashed ${T.border2}`,fontVariantNumeric:"tabular-nums",...blurStyle(i)}}>{netFmt(v)}</td>;})}
+          {visibleForecastWeeks.map((_,i)=>{const v=weeklyNetForecast[i]||0;return <td key={i} style={{padding:"5px 10px",textAlign:"right",fontSize:11,fontWeight:600,opacity:0.8,color:v>=0?"#10b981":"#ef4444",background:"rgba(99,102,241,0.04)",borderRight:`1px dashed ${T.border2}`,fontVariantNumeric:"tabular-nums",...blurStyle(i)}}>{netFmt(v)}</td>;})}
           <td style={{...tdTot(true),color:weeklyNetForecast.reduce((a,b)=>a+b,0)>=0?"#10b981":"#ef4444"}}>{netFmt(weeklyNetForecast.reduce((a,b)=>a+b,0))}</td>
           <td/>
         </tr>
@@ -5954,19 +5954,19 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
             <tbody>
               {/* Cash Balance — pinned as first sticky row */}
               {(()=>{
-                const cbg="rgba(99,102,241,0.08)";
+                const cbg="rgba(99,102,241,0.15)";
                 const currentBal=cashTodayEst;
                 const weeklySpend=totalActualByWeek.reduce((a,b)=>a+b,0)/Math.max(actualWeeks.length,1);
                 const runway=currentBal!=null&&weeklySpend>0?Math.round(currentBal/weeklySpend):null;
                 return(
-                  <tr data-tour="cashbalance" style={{position:"sticky",top:theadH,zIndex:3,background:cbg,borderBottom:"1px solid rgba(99,102,241,0.25)",transition:"box-shadow 0.3s",animation:highlightCashBal?"cashBalPulse 1.2s ease-in-out 2":"none"}}>
-                    <td data-sticky-label colSpan={2} style={{padding:"8px 12px",fontSize:12,fontWeight:700,color:"#818cf8",cursor:"help",background:cbg,whiteSpace:"nowrap"}}
+                  <tr data-tour="cashbalance" style={{position:"sticky",top:theadH,zIndex:3,background:cbg,borderBottom:"2px solid rgba(99,102,241,0.55)",transition:"box-shadow 0.3s",animation:highlightCashBal?"cashBalPulse 1.2s ease-in-out 2":"none"}}>
+                    <td data-sticky-label colSpan={2} style={{padding:"12px 12px",fontSize:13,fontWeight:800,letterSpacing:"0.03em",color:isDark?"#a5b4fc":"#4338ca",cursor:"help",background:cbg,whiteSpace:"nowrap"}}
                       onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(ROW_TOOLTIPS["Cash Balance"],r.left,r.bottom+6);}}
                       onMouseLeave={()=>setTooltip(null)}>
                       CASH BALANCE <span style={{fontSize:9,color:"#4338ca",verticalAlign:"super"}}>ⓘ</span>
                     </td>
                     {combinedClosingBalances.actual.map((v,i)=>(
-                      <td key={i} style={{padding:"8px 10px",textAlign:"right",fontSize:12,fontWeight:700,color:v===null?"#374151":v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.border}`,fontVariantNumeric:"tabular-nums",background:v!==null&&v>=0?"rgba(16,185,129,0.04)":v!==null?"rgba(239,68,68,0.04)":"transparent"}}>
+                      <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#374151":v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.border}`,fontVariantNumeric:"tabular-nums",background:v!==null&&v>=0?"rgba(16,185,129,0.04)":v!==null?"rgba(239,68,68,0.04)":"transparent"}}>
                         {v===null?"—":fmtMoney(v)}
                       </td>
                     ))}
@@ -5974,7 +5974,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                       {runway!=null&&runway>0&&<div style={{fontSize:10,color:"rgba(255,255,255,0.45)",whiteSpace:"nowrap"}}>{`~${runway} wk${runway!==1?"s":""} runway`}</div>}
                     </td>
                     {visibleForecastWeeks.map((_,i)=>{const v=combinedClosingBalances.forecast[i];return(
-                      <td key={i} style={{padding:"8px 10px",textAlign:"right",fontSize:12,fontWeight:700,color:v===null?"#4b5563":v>=0?"#10b981":"#ef4444",background:v!==null&&v>=0?"rgba(16,185,129,0.06)":"rgba(239,68,68,0.06)",borderRight:`1px solid ${T.border2}`,fontVariantNumeric:"tabular-nums",...blurStyle(i)}}>
+                      <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#4b5563":v>=0?"#10b981":"#ef4444",background:v!==null&&v>=0?"rgba(16,185,129,0.06)":"rgba(239,68,68,0.06)",borderRight:`1px solid ${T.border2}`,fontVariantNumeric:"tabular-nums",...blurStyle(i)}}>
                         {v===null?"—":fmtMoney(v)}
                       </td>
                     );})}

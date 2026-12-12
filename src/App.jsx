@@ -6131,7 +6131,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                     {visibleForecastWeeks.map((_,i)=><td key={i} style={{padding:"9px 10px",textAlign:"right",fontSize:13,fontWeight:700,color:"rgba(16,185,129,0.75)",fontVariantNumeric:"tabular-nums",background:"rgba(16,185,129,0.07)",borderRight:`1px solid ${T.border2}`,...blurStyle(i)}}>{fmtMoney(stockPortfolioWeekly.forecast[i]||0)}</td>)}
                     <td style={{background:"rgba(99,102,241,0.12)",borderLeft:`2px solid ${T.border2}`}}/><td style={{background:T.bg}}/>
                   </tr>
-                  {!stocksCollapsed&&<tr style={{background:"rgba(16,185,129,0.02)"}}><td colSpan={2} style={{padding:"4px 12px 2px",fontSize:9.5,color:"rgba(110,231,183,0.55)"}}>Click a holding's value to update it — type a new total, or +200 / −150 for a buy or sale</td><td colSpan={actualWeeks.length+visibleForecastWeeks.length+3}/></tr>}
+                  {!stocksCollapsed&&<tr style={{background:"rgba(16,185,129,0.02)"}}><td colSpan={actualWeeks.length+visibleForecastWeeks.length+5} style={{padding:"4px 12px 2px",fontSize:9.5,color:"rgba(110,231,183,0.55)",whiteSpace:"nowrap"}}>Click a holding's value to update it — type a new total, or +200 / −150 for a buy or sale</td></tr>}
                   {!stocksCollapsed&&visibleStocks.map(stock=>{
                     const sd=stockData[stock.ticker];
                     const {currentPrice,history=[]}=sd;
@@ -6154,15 +6154,15 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                     return(
                       <tr key={stock.ticker} className="abound-row" style={{background:"rgba(16,185,129,0.02)",borderBottom:`1px solid rgba(16,185,129,0.1)`}}>
                         <td style={{padding:"7px 8px 7px 12px",fontSize:11,fontWeight:700,color:"#10b981",whiteSpace:"nowrap"}}>{stock.ticker}</td>
-                        <td style={{padding:"5px 8px",fontSize:11,color:"#6ee7b7",whiteSpace:"nowrap",maxWidth:150}}>
+                        <td style={{padding:"5px 8px",fontSize:11,color:"#6ee7b7",whiteSpace:"nowrap",maxWidth:130,overflow:"hidden"}}>
                           {stockEdit?.ticker===stock.ticker?(
                             <input autoFocus value={stockEdit.val} onChange={e=>setStockEdit({ticker:stock.ticker,val:e.target.value})}
                               onKeyDown={e=>{if(e.key==="Enter")commitStockEdit();if(e.key==="Escape")setStockEdit(null);}} onBlur={commitStockEdit}
-                              placeholder="£ total, +buy, -sell" style={{width:120,padding:"3px 6px",fontSize:11,background:"#0f0c2e",color:"#e0e7ff",border:"1px solid #10b981",borderRadius:5,outline:"none"}}/>
+                              placeholder="£ total, +buy, -sell" style={{width:110,padding:"3px 6px",fontSize:11,background:"#0f0c2e",color:"#e0e7ff",border:"1px solid #10b981",borderRadius:5,outline:"none"}}/>
                           ):(
                             <span onClick={()=>setStockEdit({ticker:stock.ticker,val:String(Math.round(currentVal))})} title={`Holding worth ${fmtMoney(currentVal)} now${stock.updatedAt?` · updated ${fmtDate(new Date(stock.updatedAt+"T12:00:00"))}`:""} — click to update`}
-                              style={{cursor:"pointer",display:"inline-flex",alignItems:"center",gap:6,maxWidth:150}}>
-                              <span style={{overflow:"hidden",textOverflow:"ellipsis",maxWidth:90}}>{stock.name||sd.name||""}</span>
+                              style={{cursor:"pointer",display:"inline-flex",alignItems:"center",gap:5,maxWidth:130}}>
+                              <span style={{overflow:"hidden",textOverflow:"ellipsis",maxWidth:62}}>{stock.name||sd.name||""}</span>
                               <span style={{fontSize:10,fontWeight:700,color:"#10b981",background:"rgba(16,185,129,0.12)",border:"1px solid rgba(16,185,129,0.3)",borderRadius:5,padding:"0 5px"}}>{fmtMoney(currentVal)} ✎</span>
                             </span>
                           )}

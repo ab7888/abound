@@ -452,7 +452,7 @@ function readExcelFile(file) {
         const hasBalanceCol=headers.some(h=>/^(balance|running.?balance|account.?balance)$/i.test(h));
         let summaryBalance=null;
         if(!hasBalanceCol&&wb.SheetNames.length>1){
-          const PREFER=['new balance','closing balance','balance','total'];
+          const PREFER=['new balance','closing balance','balance'];
           const found={};
           for(let si=1;si<wb.SheetNames.length;si++){
             const sRows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[si]],{header:1,defval:"",raw:true});
@@ -460,7 +460,7 @@ function readExcelFile(file) {
               const cells=sRow.map(c=>String(c).trim());
               for(let ci=0;ci<cells.length;ci++){
                 const lbl=cells[ci].toLowerCase().replace(/\s+/g,' ').trim();
-                if(/^(total|balance|closing balance|new balance)$/.test(lbl)&&!(lbl in found)){
+                if(/^(balance|closing balance|new balance)$/.test(lbl)&&!(lbl in found)){
                   const neighbors=[cells[ci+1],cells[ci-1],cells[ci+2],cells[ci-2]].filter(Boolean);
                   const val=neighbors.map(n=>parseFloat(String(n).replace(/[£$€,]/g,''))).find(v=>!isNaN(v));
                   if(val!==undefined)found[lbl]=val;
@@ -3948,6 +3948,26 @@ function CashFlowScreen({transactions, categories, onGoToReview, showReviewPromp
   function toggleIncludeStocksInCash(){setIncludeStocksInCash(v=>{const next=!v;try{localStorage.setItem("abound_include_stocks_in_cash",next?"true":"false");}catch{}return next;});}
   function openStocks(){if(!isPremium()){setShowPremiumGate(true);return;}setShowStockSetup(true);}
   function saveStocks(s){setStocks(s);try{localStorage.setItem("abound_stocks_v1",JSON.stringify(s));}catch{}}
+  // Portfolio rows fold into one total row; open/closed is remembered.
+  const [stocksCollapsed,setStocksCollapsed]=useState(()=>localStorage.getItem("abound_stocks_collapsed")!=="false");
+  function toggleStocksCollapsed(){setStocksCollapsed(v=>{const n=!v;try{localStorage.setItem("abound_stocks_collapsed",n?"true":"false");}catch{}return n;});}
+  // Inline holding edit in the grid: {ticker, val}. Accepts "1200" (new value), "+200" / "-150" (bought / sold).
+  const [stockEdit,setStockEdit]=useState(null);
+  function commitStockEdit(){
+    if(!stockEdit)return;
+    const raw=String(stockEdit.val).trim().replace(/[£,\s]/g,"");
+    const n=parseFloat(raw.replace(/^[+-]/,""));
+    if(!isNaN(n)){
+      const next=stocks.map(x=>{
+        if(x.ticker!==stockEdit.ticker)return x;
+        const cur=x.currentValue||0;
+        const v=raw.startsWith("+")?cur+n:raw.startsWith("-")?cur-n:n;
+        return{...x,currentValue:Math.max(0,Math.round(v*100)/100),updatedAt:new Date().toISOString().slice(0,10)};
+      }).filter(x=>x.currentValue>0);
+      saveStocks(next);
+    }
+    setStockEdit(null);
+  }
   const [showIncomeWizard,setShowIncomeWizard]=useState(false);
   const [incomeWizardStep,setIncomeWizardStep]=useState("suggest");
   const [wizardForm,setWizardForm]=useState({label:'',amount:'',expectedDate:'',recurrence:'monthly'});
@@ -4497,6 +4517,14 @@ function getLastWorkingDay(year, month) {
         return inc-sp;
       });
       const knownBals=actualWeeks.map(w=>weekBalances[w.key]?.[account]??null);
+      // A balance the user typed in for a date inside the statement period (e.g. a card whose
+      // export carries no balance) anchors that week; later actual weeks then walk from it.
+      const ciA=balanceCheckins[account];
+      if(ciA){
+        const d=new Date(ciA.date+"T12:00:00");
+        const j=actualWeeks.findIndex(w=>{const st=getWeekMonday(w.date||new Date(w.key+"T12:00:00"));const end=new Date(st);end.setDate(end.getDate()+6);end.setHours(23,59,59);return d>=st&&d<=end;});
+        if(j!==-1){knownBals[j]=ciA.balance;for(let x=j+1;x<knownBals.length;x++)knownBals[x]=null;}
+      }
       const closing=Array(actualWeeks.length).fill(null);
       knownBals.forEach((b,i)=>{if(b!==null)closing[i]=b;});
       for(let i=0;i<actualWeeks.length-1;i++){
@@ -5826,6 +5854,46 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
           </div>
         )}
        {(()=>{
+          // Accounts whose statement gave no balance at all (Amex exports, some CSVs): the forecast
+          // can't be right without one, so ask before showing anything else.
+          const missing=transactions.length?accounts.filter(a=>!balanceCheckins[a]&&!Object.values(weekBalances).some(b=>b[a]!=null&&b[a]!==undefined)):[];
+          if(!missing.length)return null;
+          const now=new Date();
+          const todayLocal=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+          const vals=balanceForm||{};
+          const ready=missing.every(a=>!isNaN(parseFloat(String(vals[a]??"").replace(/[^0-9.-]/g,""))));
+          function saveMissing(){
+            if(!ready)return;
+            const next={...balanceCheckins};
+            missing.forEach(a=>{const n=parseFloat(String(vals[a]).replace(/[^0-9.-]/g,""));next[a]={date:todayLocal,balance:a==="Main Account"?n:-Math.abs(n)};});
+            saveBalanceCheckins(next);setBalanceForm(null);
+          }
+          return(
+            <div style={{position:"fixed",inset:0,zIndex:1000,background:"rgba(8,7,15,0.78)",backdropFilter:"blur(4px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+              <div style={{background:"#0f0c2e",border:"1px solid rgba(99,102,241,0.45)",borderRadius:14,padding:"22px 24px",maxWidth:420,width:"100%",boxShadow:"0 20px 60px rgba(0,0,0,0.5)"}}>
+                <div style={{fontSize:16,fontWeight:800,color:"#e0e7ff",marginBottom:6}}>What do you owe right now?</div>
+                <div style={{fontSize:12.5,color:"#9ca3af",lineHeight:1.55,marginBottom:16}}>
+                  {missing.length===1?`Your ${missing[0]} statement`:"These statements"} {missing.length===1?"doesn't":"don't"} include a balance, so your cash balance can't be worked out without it. You'll find it on the home screen of your card's app.
+                </div>
+                {missing.map((a,idx)=>(
+                  <label key={a} style={{display:"block",marginBottom:12}}>
+                    <div style={{fontSize:11,fontWeight:700,color:"#a5b4fc",marginBottom:5,letterSpacing:"0.02em"}}>{a==="Main Account"?"Bank balance today":`${a} — amount owed today`}</div>
+                    <div style={{position:"relative"}}>
+                      <span style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",color:"#6b7280",fontSize:14}}>£</span>
+                      <input inputMode="decimal" autoFocus={idx===0} value={vals[a]??""} placeholder="0.00"
+                        onChange={e=>setBalanceForm(f=>({...(f||{}),[a]:e.target.value}))}
+                        onKeyDown={e=>{if(e.key==="Enter")saveMissing();}}
+                        style={{width:"100%",boxSizing:"border-box",padding:"10px 12px 10px 24px",fontSize:15,background:"#08070f",color:"#e0e7ff",border:"1px solid rgba(99,102,241,0.4)",borderRadius:8,outline:"none"}}/>
+                    </div>
+                  </label>
+                ))}
+                <button onClick={saveMissing} disabled={!ready} style={{width:"100%",marginTop:4,padding:"11px 0",background:ready?"#6366f1":"rgba(99,102,241,0.3)",color:"#fff",border:"none",borderRadius:8,fontSize:13,fontWeight:700,cursor:ready?"pointer":"not-allowed"}}>Save and show my forecast</button>
+                <div style={{fontSize:10.5,color:"#6b7280",marginTop:10,textAlign:"center"}}>Enter 0 if it's paid off. You can update it any time.</div>
+              </div>
+            </div>
+          );
+        })()}
+       {(()=>{
           const staleDays=Math.floor((Date.now()-mostRecentDate.getTime())/86400000);
           if(!transactions.length||(elapsedCount===0&&staleDays<7))return null;
           const now=new Date();
@@ -5975,6 +6043,17 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 const currentBal=cashTodayEst;
                 const weeklySpend=totalActualByWeek.reduce((a,b)=>a+b,0)/Math.max(actualWeeks.length,1);
                 const runway=currentBal!=null&&weeklySpend>0?Math.round(currentBal/weeklySpend):null;
+                // The column holding today shows today's balance, not that week's closing figure.
+                const lastActKey=actualWeeks[actualWeeks.length-1]?.key;
+                const todayActIdx=lastActKey===todayMonKey&&cashTodayEst!=null?actualWeeks.length-1:-1;
+                const todayFcstIdx=todayActIdx===-1&&cashTodayEst!=null&&forecastWeeks[elapsedCount]?.key===todayMonKey?elapsedCount:-1;
+                const todayLabel=new Date().toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
+                const todayTip=weekEnd=>`Balance as of today (${todayLabel}), not the end of this week.${weekEnd!=null?` Forecast for Sunday: ${fmtMoney(weekEnd)}.`:""} Later weeks carry on from the forecast.`;
+                const TodayBadge=({weekEnd})=>(
+                  <span onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(todayTip(weekEnd),r.left-160,r.bottom+6);}} onMouseLeave={()=>setTooltip(null)}
+                    style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:14,height:14,borderRadius:"50%",background:"rgba(165,180,252,0.18)",border:"1px solid rgba(165,180,252,0.5)",color:"#c7d2fe",fontSize:9,fontWeight:800,marginRight:6,cursor:"help",verticalAlign:"middle"}}>?</span>
+                );
+                const TodayTag=()=><div style={{fontSize:8.5,fontWeight:700,letterSpacing:"0.06em",color:"#a5b4fc",marginTop:2}}>TODAY</div>;
                 return(
                   <tr data-tour="cashbalance" style={{position:"sticky",top:theadH,zIndex:3,background:cbg,borderBottom:"2px solid rgba(99,102,241,0.55)",transition:"box-shadow 0.3s",animation:highlightCashBal?"cashBalPulse 1.2s ease-in-out 2":"none"}}>
                     <td data-sticky-label colSpan={2} style={{padding:"12px 12px",fontSize:13,fontWeight:800,letterSpacing:"0.03em",color:isDark?"#a5b4fc":"#4338ca",cursor:"help",background:cbg,whiteSpace:"nowrap"}}
@@ -5982,17 +6061,17 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                       onMouseLeave={()=>setTooltip(null)}>
                       CASH BALANCE <span style={{fontSize:9,color:"#4338ca",verticalAlign:"super"}}>ⓘ</span>
                     </td>
-                    {combinedClosingBalances.actual.map((v,i)=>(
-                      <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#374151":v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.border}`,fontVariantNumeric:"tabular-nums",background:v!==null&&v>=0?"rgba(16,185,129,0.04)":v!==null?"rgba(239,68,68,0.04)":"transparent"}}>
-                        {v===null?"—":fmtMoney(v)}
+                    {combinedClosingBalances.actual.map((v0,i)=>{const isToday=i===todayActIdx;const v=isToday?cashTodayEst:v0;return(
+                      <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#374151":v>=0?"#10b981":"#ef4444",borderRight:`1px solid ${T.border}`,fontVariantNumeric:"tabular-nums",background:v!==null&&v>=0?"rgba(16,185,129,0.04)":v!==null?"rgba(239,68,68,0.04)":"transparent",boxShadow:isToday?"inset 0 0 0 1.5px rgba(165,180,252,0.45)":"none"}}>
+                        {isToday&&<TodayBadge weekEnd={null}/>}{v===null?"—":fmtMoney(v)}{isToday&&<TodayTag/>}
                       </td>
-                    ))}
+                    );})}
                     <td style={{padding:"4px 8px",background:cbg,borderLeft:`2px solid ${T.border2}`,borderRight:`2px solid ${T.border2}`,textAlign:"right",verticalAlign:"middle"}}>
                       {runway!=null&&runway>0&&<div style={{fontSize:10,color:"rgba(255,255,255,0.45)",whiteSpace:"nowrap"}}>{`~${runway} wk${runway!==1?"s":""} runway`}</div>}
                     </td>
-                    {visibleForecastWeeks.map((_,i)=>{const v=combinedClosingBalances.forecast[i];return(
-                      <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#4b5563":v>=0?"#10b981":"#ef4444",background:v!==null&&v>=0?"rgba(16,185,129,0.06)":"rgba(239,68,68,0.06)",borderRight:`1px solid ${T.border2}`,fontVariantNumeric:"tabular-nums",...blurStyle(i)}}>
-                        {v===null?"—":fmtMoney(v)}
+                    {visibleForecastWeeks.map((_,i)=>{const isToday=i===todayFcstIdx;const v0=combinedClosingBalances.forecast[i];const v=isToday?cashTodayEst:v0;return(
+                      <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#4b5563":v>=0?"#10b981":"#ef4444",background:v!==null&&v>=0?"rgba(16,185,129,0.06)":"rgba(239,68,68,0.06)",borderRight:`1px solid ${T.border2}`,fontVariantNumeric:"tabular-nums",boxShadow:isToday?"inset 0 0 0 1.5px rgba(165,180,252,0.45)":"none",...blurStyle(i)}}>
+                        {isToday&&<TodayBadge weekEnd={v0}/>}{v===null?"—":fmtMoney(v)}{isToday&&<TodayTag/>}
                       </td>
                     );})}
                     <td style={{background:cbg,borderLeft:`2px solid ${T.border2}`}}/>
@@ -6027,14 +6106,18 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 const visibleStocks=stocks.filter(s=>stockData[s.ticker]?.currentPrice);
                 if(!visibleStocks.length) return null;
                 return(<>
-                  <tr style={{background:"rgba(16,185,129,0.04)",borderTop:"2px solid rgba(16,185,129,0.25)"}}>
-                    <td colSpan={2} style={{padding:"6px 12px",fontSize:10,fontWeight:700,color:"#10b981",letterSpacing:"0.1em",textTransform:"uppercase"}}>STOCK PORTFOLIO <button onClick={openStocks} style={{marginLeft:6,fontSize:9,fontWeight:700,letterSpacing:"0.05em",color:"#6ee7b7",background:"rgba(16,185,129,0.12)",border:"1px solid rgba(16,185,129,0.3)",borderRadius:5,padding:"1px 7px",cursor:"pointer",textTransform:"none",verticalAlign:"middle"}}>Edit →</button></td>
-                    {actualWeeks.map((_,i)=><td key={i} style={{borderRight:`1px solid ${T.border}`,background:"rgba(16,185,129,0.04)"}}/>)}
+                  <tr onClick={toggleStocksCollapsed} title={stocksCollapsed?"Show each holding":"Fold into one total"} style={{background:"rgba(16,185,129,0.05)",borderTop:"2px solid rgba(16,185,129,0.25)",cursor:"pointer"}}>
+                    <td colSpan={2} style={{padding:"9px 12px",fontSize:10,fontWeight:700,color:"#10b981",letterSpacing:"0.1em",textTransform:"uppercase",whiteSpace:"nowrap"}}>
+                      <span style={{display:"inline-block",width:12,transition:"transform 0.15s",transform:stocksCollapsed?"rotate(0deg)":"rotate(90deg)"}}>▸</span>STOCKS <span style={{fontWeight:600,color:"rgba(110,231,183,0.6)",letterSpacing:"0.02em",textTransform:"none"}}>· {visibleStocks.length} holding{visibleStocks.length!==1?"s":""}</span>
+                      <button onClick={e=>{e.stopPropagation();openStocks();}} style={{marginLeft:8,fontSize:9,fontWeight:700,letterSpacing:"0.05em",color:"#6ee7b7",background:"rgba(16,185,129,0.12)",border:"1px solid rgba(16,185,129,0.3)",borderRadius:5,padding:"1px 7px",cursor:"pointer",textTransform:"none",verticalAlign:"middle"}}>+ Add</button>
+                    </td>
+                    {actualWeeks.map((_,i)=><td key={i} style={{padding:"9px 10px",textAlign:"right",fontSize:13,fontWeight:700,color:"#10b981",fontVariantNumeric:"tabular-nums",borderRight:`1px solid ${T.border}`,background:"rgba(16,185,129,0.05)"}}>{fmtMoney(stockPortfolioWeekly.actual[i]||0)}</td>)}
                     <td style={{background:T.theadD,borderLeft:`2px solid ${T.border2}`,borderRight:`2px solid ${T.border2}`}}/>
-                    {visibleForecastWeeks.map((_,i)=><td key={i} style={{background:"rgba(16,185,129,0.06)",borderRight:`1px solid ${T.border2}`,...blurStyle(i)}}/>)}
+                    {visibleForecastWeeks.map((_,i)=><td key={i} style={{padding:"9px 10px",textAlign:"right",fontSize:13,fontWeight:700,color:"rgba(16,185,129,0.75)",fontVariantNumeric:"tabular-nums",background:"rgba(16,185,129,0.07)",borderRight:`1px solid ${T.border2}`,...blurStyle(i)}}>{fmtMoney(stockPortfolioWeekly.forecast[i]||0)}</td>)}
                     <td style={{background:"rgba(99,102,241,0.12)",borderLeft:`2px solid ${T.border2}`}}/><td style={{background:T.bg}}/>
                   </tr>
-                  {visibleStocks.map(stock=>{
+                  {!stocksCollapsed&&<tr style={{background:"rgba(16,185,129,0.02)"}}><td colSpan={2} style={{padding:"4px 12px 2px",fontSize:9.5,color:"rgba(110,231,183,0.55)"}}>Click a holding's value to update it — type a new total, or +200 / −150 for a buy or sale</td><td colSpan={actualWeeks.length+visibleForecastWeeks.length+3}/></tr>}
+                  {!stocksCollapsed&&visibleStocks.map(stock=>{
                     const sd=stockData[stock.ticker];
                     const {currentPrice,history=[]}=sd;
                     const currentVal=stock.currentValue||0;
@@ -6056,7 +6139,19 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                     return(
                       <tr key={stock.ticker} className="abound-row" style={{background:"rgba(16,185,129,0.02)",borderBottom:`1px solid rgba(16,185,129,0.1)`}}>
                         <td style={{padding:"7px 8px 7px 12px",fontSize:11,fontWeight:700,color:"#10b981",whiteSpace:"nowrap"}}>{stock.ticker}</td>
-                        <td style={{padding:"7px 8px",fontSize:11,color:"#6ee7b7",whiteSpace:"nowrap",maxWidth:100,overflow:"hidden",textOverflow:"ellipsis"}}>{stock.name||sd.name||""}</td>
+                        <td style={{padding:"5px 8px",fontSize:11,color:"#6ee7b7",whiteSpace:"nowrap",maxWidth:150}}>
+                          {stockEdit?.ticker===stock.ticker?(
+                            <input autoFocus value={stockEdit.val} onChange={e=>setStockEdit({ticker:stock.ticker,val:e.target.value})}
+                              onKeyDown={e=>{if(e.key==="Enter")commitStockEdit();if(e.key==="Escape")setStockEdit(null);}} onBlur={commitStockEdit}
+                              placeholder="£ total, +buy, -sell" style={{width:120,padding:"3px 6px",fontSize:11,background:"#0f0c2e",color:"#e0e7ff",border:"1px solid #10b981",borderRadius:5,outline:"none"}}/>
+                          ):(
+                            <span onClick={()=>setStockEdit({ticker:stock.ticker,val:String(Math.round(currentVal))})} title={`Holding worth ${fmtMoney(currentVal)} now${stock.updatedAt?` · updated ${fmtDate(new Date(stock.updatedAt+"T12:00:00"))}`:""} — click to update`}
+                              style={{cursor:"pointer",display:"inline-flex",alignItems:"center",gap:6,maxWidth:150}}>
+                              <span style={{overflow:"hidden",textOverflow:"ellipsis",maxWidth:90}}>{stock.name||sd.name||""}</span>
+                              <span style={{fontSize:10,fontWeight:700,color:"#10b981",background:"rgba(16,185,129,0.12)",border:"1px solid rgba(16,185,129,0.3)",borderRadius:5,padding:"0 5px"}}>{fmtMoney(currentVal)} ✎</span>
+                            </span>
+                          )}
+                        </td>
                         {actualVals.map((v,i)=>(
                           <td key={i} style={{padding:"7px 10px",textAlign:"right",fontSize:12,fontWeight:600,color:"#10b981",fontVariantNumeric:"tabular-nums",borderRight:`1px solid ${T.border}`}}>
                             {v!==null?fmtMoney(v):"—"}

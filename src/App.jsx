@@ -366,6 +366,13 @@ function fmtRange(start,end) {
   const startStr = sameMonth ? String(start.getDate()).padStart(2,"0") : start.toLocaleDateString("en-GB",{day:"2-digit",month:"short"});
   return `${startStr}–${fmt(end)}`;
 }
+// Compact Mon–Sun range without the year, e.g. "14–20 Dec" or "28 Dec–3 Jan".
+function fmtWeek(start, end) {
+  if (!start) return "";
+  const e = end || getWeekSunday(start);
+  const mon = d => d.toLocaleDateString("en-GB",{month:"short"});
+  return start.getMonth()===e.getMonth() ? `${start.getDate()}–${e.getDate()} ${mon(e)}` : `${start.getDate()} ${mon(start)}–${e.getDate()} ${mon(e)}`;
+}
 function fmtDate(date) { return date.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}); }
 // Native date inputs render in the OS locale (mm/dd on a US-region Mac). Show dd/mm/yyyy
 // ourselves, with the real input invisibly on top so the browser's calendar picker still works.
@@ -1201,19 +1208,24 @@ function computeAccuracy(saved, transactions) {
     const mon = new Date(lastMonday); mon.setDate(mon.getDate() - (5 - i) * 7);
     return mon.toISOString().slice(0, 10);
   }));
+  // A statement ending mid-week has only part of that week's spending — scoring it against a
+  // full week's forecast reads as a big miss that isn't one.
+  const day = mostRecentDate.getDay();
+  if (day !== 0 && day !== 6) actualWeekKeys.delete(lastMonday.toISOString().slice(0, 10));
   const overlapEntries = saved.weekStartDates.map((wk, i) => ({wk, i})).filter(({wk}) => actualWeekKeys.has(wk));
-  if (overlapEntries.length < 2) return null;
+  if (overlapEntries.length < 1) return null;
   // Net spend per category per week (replicate weeklyByAccountCat sign convention)
   const weeklyByCat = {};
   transactions.forEach(t => {
-    if (t.category === "Income" || t.category === "Card Repayment") return;
+    if (t.category === "Income" || t.category === "Card Repayment" || t.category === "Transfers") return;
     const key = getWeekMonday(t.date).toISOString().slice(0, 10);
     if (!weeklyByCat[key]) weeklyByCat[key] = {};
     weeklyByCat[key][t.category] = (weeklyByCat[key][t.category] || 0) + (-t.amount);
   });
-  let totalForecast = 0, totalError = 0;
+  let totalForecast = 0, totalActual = 0;
   const catRows = [];
   Object.entries(saved.forecastByCategory).forEach(([cat, fcstVals]) => {
+    if (cat === "Transfers") return;
     let catForecast = 0, catActual = 0;
     overlapEntries.forEach(({wk, i}) => {
       catForecast += fcstVals[i] || 0;
@@ -1223,11 +1235,14 @@ function computeAccuracy(saved, transactions) {
     const diff = Math.round(catActual - catForecast);
     const accuracy = catForecast > 0 ? Math.max(0, Math.round((1 - Math.abs(diff) / catForecast) * 100)) : null;
     catRows.push({cat, forecast: Math.round(catForecast), actual: Math.round(catActual), diff, accuracy});
-    if (catForecast > 0) { totalForecast += catForecast; totalError += Math.abs(diff); }
+    totalForecast += catForecast; totalActual += catActual;
   });
   catRows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
-  const overallAccuracy = totalForecast > 0 ? Math.max(0, Math.round((1 - totalError / totalForecast) * 100)) : null;
-  return {overallAccuracy, catRows, overlapWeeks: overlapEntries.length, savedAt: saved.savedAt};
+  // Score the total: what matters for the cash balance is how much went out, not which
+  // category it was filed under. Summing per-category errors double-counted spend that just
+  // moved between categories (e.g. a forecast £2,000 vs actual £2,020 scored 33%).
+  const overallAccuracy = totalForecast > 0 ? Math.max(0, Math.round((1 - Math.abs(totalActual - totalForecast) / totalForecast) * 100)) : null;
+  return {overallAccuracy, catRows, overlapWeeks: overlapEntries.length, savedAt: saved.savedAt, totalForecast: Math.round(totalForecast), totalActual: Math.round(totalActual)};
 }
 
 // ─── SCREEN 0: Hero ───────────────────────────────────────────────────────────
@@ -1492,7 +1507,7 @@ function ForecastAccuracyScreen({savedForecast, transactions, categories, onCont
             How accurate was your last forecast?
           </h1>
           <p style={{fontSize:13,color:"#52525b",margin:0}}>
-            Based on your statement from {savedDate} · {accuracy.overlapWeeks} week{accuracy.overlapWeeks!==1?"s":""} of data compared
+            Forecast made {savedDate} · {accuracy.overlapWeeks} complete week{accuracy.overlapWeeks!==1?"s":""} compared
           </p>
         </div>
 
@@ -1513,13 +1528,19 @@ function ForecastAccuracyScreen({savedForecast, transactions, categories, onCont
             </div>
           </div>
           <div>
-            <div style={{fontSize:11,fontWeight:700,color:"#52525b",letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:4}}>Forecast accuracy</div>
+            <div style={{fontSize:11,fontWeight:700,color:"#52525b",letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:4}}>Total spending accuracy</div>
             <div style={{fontSize:14,color:"#a1a1aa",lineHeight:1.5}}>
               {score === null ? "Not enough data to score accurately."
-                : score >= 80 ? "Your forecast was highly accurate."
-                : score >= 60 ? "A few categories drifted from the forecast."
-                : "Your spending differed significantly from the forecast."}
+                : score >= 80 ? "Your total spending landed close to the forecast."
+                : score >= 60 ? "Your total spending drifted from the forecast."
+                : "Your total spending differed significantly from the forecast."}
             </div>
+            {score !== null && (
+              <div style={{fontSize:12,color:"#71717a",marginTop:4,fontVariantNumeric:"tabular-nums"}}>
+                Forecast £{accuracy.totalForecast.toLocaleString()} · actual £{accuracy.totalActual.toLocaleString()}
+                {accuracy.catRows.some(c=>c.accuracy!==null&&c.accuracy<60) && " · some spending moved between categories, below"}
+              </div>
+            )}
           </div>
         </div>
 
@@ -3675,6 +3696,12 @@ function projectIncomeEvents(events, weeks) {
         const expInWk  = expDate  && expDate  >= w.date && expDate  <= w.sunday;
         if (recvInWk) pills.push({ ev, date: recvDate, isReceived: true });
         else if (expInWk) pills.push({ ev, date: expDate, isGhost: true });
+        // Receiving one payment of a recurring income doesn't end it: keep projecting the
+        // occurrences after it (previously a received salary vanished from every later month).
+        else if (ev.recurrence && ev.recurrence !== 'none') {
+          const occs = getIncomeOccurrencesInWeek(ev, w.date, w.sunday).filter(d => d > expDate);
+          if (occs.length) pills.push({ ev, date: occs[0], afterReceived: true });
+        }
       } else {
         const occs = getIncomeOccurrencesInWeek(ev, w.date, w.sunday);
         if (occs.length) pills.push({ ev, date: occs[0] });
@@ -4403,7 +4430,7 @@ function getLastWorkingDay(year, month) {
   },[accounts,categories,actualWeeks,forecastWeeks,weeklyByAccountCat,transactions,excludedWeeks,forecastOverrides,nonRecurring]);
 
   const incomeByFcstWeek=useMemo(()=>projectIncomeEvents(incomeEvents,forecastWeeks),[incomeEvents,forecastWeeks]);
-  const incomeFcstTotalByWeek=useMemo(()=>incomeByFcstWeek.map(pills=>pills.filter(p=>!p.isGhost).reduce((s,p)=>s+(p.ev.receivedAmount??p.ev.amount),0)),[incomeByFcstWeek]);
+  const incomeFcstTotalByWeek=useMemo(()=>incomeByFcstWeek.map(pills=>pills.filter(p=>!p.isGhost).reduce((s,p)=>s+(p.afterReceived?p.ev.amount:(p.ev.receivedAmount??p.ev.amount)),0)),[incomeByFcstWeek]);
   const overdueBanners=useMemo(()=>{const t=new Date();t.setHours(0,0,0,0);return incomeEvents.filter(ev=>ev.status==='expected'&&ev.expectedDate&&ev.expectedDate<t&&(!ev.dismissedUntil||Date.now()>ev.dismissedUntil));},[incomeEvents]);
 
   const spendCats=categories.filter(c=>c!=="Income"&&c!=="Salary"&&(singleAccount||c!=="Card Repayment")&&c!=="Investments");
@@ -4762,12 +4789,14 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
 
   const inpStyle={padding:"4px 7px",background:T.budgetInputBg,border:`1px solid ${T.dimBorder}`,borderRadius:5,color:T.text,fontSize:11,outline:"none"};
   function IncomePill({pill}){
+    const received=!pill.afterReceived&&(pill.isReceived||pill.ev.status==="received");
+    const amount=pill.afterReceived?pill.ev.amount:(pill.ev.receivedAmount??pill.ev.amount);
     return(
       <div
         onClick={e=>{if(!pill.isGhost){const r=e.currentTarget.getBoundingClientRect();openEditIncomeForm(pill.ev,Math.min(r.left,window.innerWidth-280),r.bottom+4);}}}
-        style={{display:"inline-flex",alignItems:"center",gap:2,background:pill.isGhost?"transparent":pill.isReceived||pill.ev.status==="received"?"#22c55e":"#6366f1",opacity:pill.isGhost?0.25:pill.isReceived||pill.ev.status==="received"?1.0:0.8,border:pill.isGhost?"1px dashed #6366f1":"none",color:"#fff",fontSize:10,fontWeight:600,padding:"2px 5px",borderRadius:4,cursor:pill.isGhost?"default":"pointer",whiteSpace:"nowrap",maxWidth:130,overflow:"hidden",textOverflow:"ellipsis"}}>
+        style={{display:"inline-flex",alignItems:"center",gap:2,background:pill.isGhost?"transparent":received?"#22c55e":"#6366f1",opacity:pill.isGhost?0.25:received?1.0:0.8,border:pill.isGhost?"1px dashed #6366f1":"none",color:"#fff",fontSize:10,fontWeight:600,padding:"2px 5px",borderRadius:4,cursor:pill.isGhost?"default":"pointer",whiteSpace:"nowrap",maxWidth:130,overflow:"hidden",textOverflow:"ellipsis"}}>
         <span style={{overflow:"hidden",textOverflow:"ellipsis"}}>{pill.ev.label}</span>
-        <span style={{opacity:0.8,flexShrink:0}}>{fmtMoney(pill.ev.receivedAmount??pill.ev.amount)}</span>
+        <span style={{opacity:0.8,flexShrink:0}}>{fmtMoney(amount)}</span>
       </div>
     );
   }
@@ -5501,7 +5530,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
           if(isMobile){ return null; }
           const money=v=>`${currency}${Math.abs(Math.round(v)).toLocaleString()}`;
           const signed=v=>`${v>=0?"+":"−"}${money(v)}`;
-          const wkLabel=w=>w?w.date.toLocaleDateString("en-GB",{day:"numeric",month:"short"}):"";
+          const wkLabel=w=>w?fmtWeek(w.date,w.sunday):"";
           const status=verdict?.status||"healthy";
           const bad=status==="negative";
           const tight=status==="tight";
@@ -5532,7 +5561,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                             {sinceLast.prevNegDate&&verdict.negWeek
                               ?`· runs-out date moved ${sinceLast.prevNegDate.toLocaleDateString("en-GB",{day:"numeric",month:"short"})} → ${wkLabel(verdict.negWeek)}`
                               :verdict.negWeek
-                                ?`· now runs out w/c ${wkLabel(verdict.negWeek)}`
+                                ?`· now runs out in ${wkLabel(verdict.negWeek)}`
                                 :"· you no longer run out"}
                           </span>
                         )}
@@ -5562,12 +5591,12 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                         </div>
                         <div style={{fontSize:11.5,color:T.dimText,lineHeight:1.6}}>
                           {bad
-                            ?<>Dips to <strong style={{color:"#f87171"}}>−{money(verdict.negAmount)}</strong> w/c {wkLabel(verdict.negWeek)}</>
+                            ?<>Dips to <strong style={{color:"#f87171"}}>−{money(verdict.negAmount)}</strong> in {wkLabel(verdict.negWeek)}</>
                             :tight
-                              ?<>Down to <strong style={{color:"#fbbf24"}}>{money(verdict.lowVal)}</strong> w/c {wkLabel(verdict.lowWeek)} — under a week of spending ({money(verdict.weeklyOutgoings)}/wk)</>
+                              ?<>Down to <strong style={{color:"#fbbf24"}}>{money(verdict.lowVal)}</strong> in {wkLabel(verdict.lowWeek)} — under a week of spending ({money(verdict.weeklyOutgoings)}/wk)</>
                               :verdict.lowIsEnd
                                 ?<>Lowest at the end of the window</>
-                                :<>Tightest week: <strong style={{color:isDark?"#c7d2fe":"#4338ca"}}>{money(verdict.lowVal)}</strong> w/c {wkLabel(verdict.lowWeek)}</>}
+                                :<>Tightest week: <strong style={{color:isDark?"#c7d2fe":"#4338ca"}}>{money(verdict.lowVal)}</strong> in {wkLabel(verdict.lowWeek)}</>}
                           {verdict.drivers.length>0&&(
                             <> <span style={{opacity:0.45}}>·</span> Biggest drivers: {verdict.drivers.map((d,i)=>(
                               <span key={d.cat}>{i>0&&", "}<strong style={{color:isDark?"#c7d2fe":"#4338ca"}}>{d.cat}</strong> {money(d.perWeek)}/wk</span>
@@ -5722,7 +5751,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 const crossWeekIdx=fcstVals.findIndex((a,i)=>a!=null&&fcstVals[i+1]!=null&&((a>0&&fcstVals[i+1]<=0)||(a<0&&fcstVals[i+1]>=0)));
                 const wk=crossWeekIdx>=0?forecastWeeks[crossWeekIdx]:null;
                 return wk?(
-                  <div style={{position:"absolute",bottom:4,left:`calc(${(zeroCrossX/W*100).toFixed(1)}% - 56px)`,background:"rgba(239,68,68,0.15)",border:"1px solid rgba(239,68,68,0.4)",borderRadius:5,padding:"2px 7px",fontSize:9,color:"#fca5a5",pointerEvents:"none",whiteSpace:"nowrap"}}>Balance hits £0 · w/c {fmt(wk.date)}</div>
+                  <div style={{position:"absolute",bottom:4,left:`calc(${(zeroCrossX/W*100).toFixed(1)}% - 56px)`,background:"rgba(239,68,68,0.15)",border:"1px solid rgba(239,68,68,0.4)",borderRadius:5,padding:"2px 7px",fontSize:9,color:"#fca5a5",pointerEvents:"none",whiteSpace:"nowrap"}}>Balance hits £0 · {fmtWeek(wk.date,wk.sunday)}</div>
                 ):null;
               })()}
               {/* Hover tooltip */}
@@ -6128,7 +6157,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
       {/* Setup wizard — 2-step "Set up your forecast" */}
       {showIncomeWizard&&(()=>{
         const chips=["Holiday","Tech","Car","Home","Event","Gift","Other"];
-        const wkOpts=forecastWeeks.map(w=>{const d=w.date;return{key:w.key,label:`w/c ${d.getDate()} ${d.toLocaleString('en-GB',{month:'short'})}`};});
+        const wkOpts=forecastWeeks.map(w=>({key:w.key,label:fmtWeek(w.date,w.sunday)}));
         const curWkKey=purchaseForm.weekKey||(forecastWeeks[0]?.key||'');
         function addDraftPurchase(){
           const amt=parseFloat(purchaseForm.amount);
@@ -6221,7 +6250,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                       <div style={{flex:1,minWidth:0}}>
                         <span style={{fontSize:13,color:"#e0e7ff",fontWeight:600}}>{p.label}</span>
                         <span style={{fontSize:12,color:"#9ca3af",marginLeft:8}}>£{p.amount.toLocaleString()}</span>
-                        {wk&&<span style={{fontSize:11,color:"#6b7280",marginLeft:8}}>{`w/c ${wk.date.getDate()} ${wk.date.toLocaleString('en-GB',{month:'short'})}`}</span>}
+                        {wk&&<span style={{fontSize:11,color:"#6b7280",marginLeft:8}}>{fmtWeek(wk.date,wk.sunday)}</span>}
                       </div>
                       <button onClick={()=>setDraftPurchases(ps=>ps.filter(x=>x.id!==p.id))} aria-label="Remove purchase" style={{background:"none",border:"none",color:"#ef4444",fontSize:18,cursor:"pointer",padding:"4px 8px",lineHeight:1,flexShrink:0}}>×</button>
                     </div>
@@ -6233,7 +6262,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
               <div style={{marginBottom:16,padding:"10px 14px",background:lowPt.v<0?"rgba(239,68,68,0.1)":lowPt.v<200?"rgba(245,158,11,0.1)":"rgba(99,102,241,0.07)",border:`1px solid ${lowPt.v<0?"rgba(239,68,68,0.3)":lowPt.v<200?"rgba(245,158,11,0.3)":"rgba(99,102,241,0.15)"}`,borderRadius:8,fontSize:12,color:lowPt.v<0?"#fca5a5":lowPt.v<200?"#fbbf24":"#a5b4fc"}}>
                 Lowest projected balance:{" "}
                 <strong style={{color:lowPt.v<0?"#ef4444":lowPt.v<200?"#f59e0b":"#e0e7ff"}}>£{Math.round(lowPt.v).toLocaleString()}</strong>
-                {lowPt.wk&&<> · w/c {lowPt.wk.date.getDate()} {lowPt.wk.date.toLocaleString('en-GB',{month:'short'})}</>}
+                {lowPt.wk&&<> · {fmtWeek(lowPt.wk.date,lowPt.wk.sunday)}</>}
               </div>
             )}
             <button onClick={()=>finishSetupWizard(draftPurchases)} style={{width:"100%",padding:"12px 14px",background:"#6366f1",border:"none",borderRadius:8,color:"#fff",fontWeight:700,fontSize:14,cursor:"pointer",marginBottom:10,minHeight:44}}>

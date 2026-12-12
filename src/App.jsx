@@ -5906,11 +5906,13 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
         })()}
        {(()=>{
           const staleDays=Math.floor((Date.now()-mostRecentDate.getTime())/86400000);
-          if(!transactions.length||(elapsedCount===0&&staleDays<7))return null;
+          if(!transactions.length)return null;
           const now=new Date();
           const todayLocal=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
           const latestCi=Object.values(balanceCheckins).map(c=>c.date).sort().slice(-1)[0];
           const freshCi=latestCi&&latestCi>=todayMonKey&&new Date(latestCi+"T12:00:00")>mostRecentDate;
+          // Shown when the statement is stale, right after a check-in, or when asked for (TODAY pill).
+          if(elapsedCount===0&&staleDays<7&&balanceForm===null&&!freshCi)return null;
           const stmtEnd=mostRecentDate.toLocaleDateString("en-GB",{day:"numeric",month:"short"});
           const accLabel=a=>a==="Main Account"?(accounts.length>1?"Bank account":"Balance today"):`${a} (amount owed)`;
           function save(){
@@ -5923,7 +5925,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
             saveBalanceCheckins(next);setBalanceForm(null);
           }
           return(
-            <div style={{background:"rgba(99,102,241,0.07)",border:"1px solid rgba(99,102,241,0.25)",borderLeft:"4px solid #6366f1",borderRadius:8,padding:"8px 12px",marginBottom:10,display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+            <div id="balance-checkin" style={{background:"rgba(99,102,241,0.07)",border:"1px solid rgba(99,102,241,0.25)",borderLeft:"4px solid #6366f1",borderRadius:8,padding:"8px 12px",marginBottom:10,display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
               <div style={{flex:1,minWidth:220}}>
                 {freshCi
                   ?<span style={{fontSize:12,fontWeight:600,color:"#a5b4fc"}}>✓ Balance updated {new Date(latestCi+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"})} — forecast runs from that figure</span>
@@ -6068,9 +6070,10 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 const todayActIdx=lastActKey===todayMonKey&&cashTodayEst!=null?actualWeeks.length-1:-1;
                 const todayFcstIdx=todayActIdx===-1&&cashTodayEst!=null&&forecastWeeks[elapsedCount]?.key===todayMonKey?elapsedCount:-1;
                 const todayLabel=new Date().toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
-                const todayTip=weekEnd=>`Balance as of today (${todayLabel}), not the end of this week.${weekEnd!=null?` Forecast for Sunday: ${fmtMoney(weekEnd)}.`:""} Later weeks carry on from the forecast.`;
+                const todayTip=weekEnd=>`Balance as of today (${todayLabel}), not the end of this week.${weekEnd!=null?` Forecast for Sunday: ${fmtMoney(weekEnd)}.`:""} Later weeks carry on from the forecast. Click to update your balances.`;
+                const openBalanceUpdate=()=>{setTooltip(null);setBalanceForm({});setTimeout(()=>document.getElementById("balance-checkin")?.scrollIntoView({behavior:"smooth",block:"center"}),50);};
                 const TodayBadge=({weekEnd})=>(
-                  <span onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(todayTip(weekEnd),r.left-160,r.bottom+6);}} onMouseLeave={()=>setTooltip(null)}
+                  <span onClick={openBalanceUpdate} onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(todayTip(weekEnd),r.left-160,r.bottom+6);}} onMouseLeave={()=>setTooltip(null)}
                     style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:14,height:14,borderRadius:"50%",background:"rgba(99,102,241,0.15)",border:"1px solid rgba(99,102,241,0.5)",color:T.accentSoft,fontSize:9,fontWeight:800,marginRight:6,cursor:"help",verticalAlign:"middle"}}>?</span>
                 );
                 const TodayTag=()=><div style={{fontSize:8,fontWeight:800,letterSpacing:"0.08em",color:T.accentSoft,marginTop:1,lineHeight:1}}>TODAY</div>;
@@ -6083,7 +6086,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                     </td>
                     {combinedClosingBalances.actual.map((v0,i)=>{const isToday=i===todayActIdx;const v=isToday?cashTodayEst:v0;return(
                       <td key={i} style={{padding:"6px 8px",textAlign:"right",borderRight:`1px solid ${T.border}`,fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap"}}>
-                        {isToday&&<TodayBadge weekEnd={null}/>}<span style={pill(v,isToday,false)}>{v===null?"—":fmtMoney(v)}</span>{isToday&&<TodayTag/>}
+                        {isToday&&<TodayBadge weekEnd={null}/>}<span onClick={isToday?openBalanceUpdate:undefined} title={isToday?"Update today's balances":undefined} style={{...pill(v,isToday,false),cursor:isToday?"pointer":"default"}}>{v===null?"—":fmtMoney(v)}</span>{isToday&&<TodayTag/>}
                       </td>
                     );})}
                     <td style={{padding:"4px 8px",background:cbg,borderLeft:`2px solid ${T.border2}`,borderRight:`2px solid ${T.border2}`,textAlign:"right",verticalAlign:"middle"}}>
@@ -6091,7 +6094,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                     </td>
                     {visibleForecastWeeks.map((_,i)=>{const isToday=i===todayFcstIdx;const v0=combinedClosingBalances.forecast[i];const v=isToday?cashTodayEst:v0;return(
                       <td key={i} style={{padding:"6px 8px",textAlign:"right",borderRight:`1px solid ${T.border2}`,fontVariantNumeric:"tabular-nums",whiteSpace:"nowrap",...blurStyle(i)}}>
-                        {isToday&&<TodayBadge weekEnd={v0}/>}<span style={pill(v,isToday,true)}>{v===null?"—":fmtMoney(v)}</span>{isToday&&<TodayTag/>}
+                        {isToday&&<TodayBadge weekEnd={v0}/>}<span onClick={isToday?openBalanceUpdate:undefined} title={isToday?"Update today's balances":undefined} style={{...pill(v,isToday,true),cursor:isToday?"pointer":"default"}}>{v===null?"—":fmtMoney(v)}</span>{isToday&&<TodayTag/>}
                       </td>
                     );})}
                     <td style={{background:cbg,borderLeft:`2px solid ${T.border2}`}}/>

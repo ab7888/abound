@@ -96,6 +96,8 @@ const GLOBAL_CSS = `
     --oneoff-border:rgba(255,255,255,0.15); --oneoff-border-on:rgba(255,255,255,0.5);
     --oneoff-bg-on:rgba(255,255,255,0.12);
     --oneoff-text:rgba(255,255,255,0.4); --oneoff-text-on:#ffffff;
+    --banner-bg:linear-gradient(135deg,rgba(99,102,241,0.18),rgba(139,92,246,0.14)); --banner-title:#e0e7ff; --banner-sub:#818cf8; --banner-btn:#a5b4fc;
+    --logo-blend:screen;
   }
   [data-theme="light"] {
     --app-bg:#f5f3ff; --nav-bg:#ffffff; --nav-border:#e2e8f0;
@@ -112,6 +114,8 @@ const GLOBAL_CSS = `
     --oneoff-border:rgba(99,102,241,0.3); --oneoff-border-on:rgba(99,102,241,0.6);
     --oneoff-bg-on:rgba(99,102,241,0.12);
     --oneoff-text:rgba(99,102,241,0.45); --oneoff-text-on:#4338ca;
+    --banner-bg:linear-gradient(135deg,#eef2ff,#f5f3ff); --banner-title:#1e1b4b; --banner-sub:#4f46e5; --banner-btn:#4338ca;
+    --logo-blend:multiply;
   }
   .dark-screen { font-family: 'DM Sans', system-ui, sans-serif; }
   button, select, input { touch-action: manipulation; }
@@ -1798,7 +1802,7 @@ function UploadScreen({onDone, onAddAccount=null}) {
           {/* Balance inputs per missing account */}
           {missingBalanceAccounts.map(({label})=>(
             <div key={label} style={{marginBottom:16}}>
-              <div style={{fontSize:11,fontWeight:700,color:"#52525b",letterSpacing:"0.06em",marginBottom:8,textTransform:"uppercase"}}>{label} — current balance</div>
+              <div style={{fontSize:11,fontWeight:700,color:"#52525b",letterSpacing:"0.06em",marginBottom:8,textTransform:"uppercase"}}>{label==="Main Account"?"Bank account — current balance":`${label} — amount owed today`}</div>
               <div style={{position:"relative"}}>
                 <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontSize:16,color:"#6366f1",fontWeight:700,pointerEvents:"none"}}>£</span>
                 <input
@@ -1811,7 +1815,7 @@ function UploadScreen({onDone, onAddAccount=null}) {
                   onBlur={e=>{e.target.style.borderColor="#2d2a6e";e.target.style.boxShadow="none";}}
                 />
               </div>
-              <div style={{fontSize:11,color:"#374151",marginTop:6}}>Open your banking app and enter what you see as the current balance.</div>
+              <div style={{fontSize:11,color:"#6b7280",marginTop:6}}>{label==="Main Account"?"Open your banking app and enter your current balance.":"It's on the home screen of your card's app — your statement export doesn't include it."}</div>
             </div>
           ))}
 
@@ -1822,9 +1826,7 @@ function UploadScreen({onDone, onAddAccount=null}) {
               Continue with this balance →
             </button>
           </div>
-          <button onClick={()=>onDone(parsedTxns,multipleAccounts)} style={{width:"100%",padding:"10px",marginTop:8,background:"none",border:"none",color:"#374151",fontSize:12,cursor:"pointer"}}>
-            Skip — I know the forecast may be inaccurate
-          </button>
+          <div style={{fontSize:11,color:"#52525b",marginTop:10,textAlign:"center"}}>Enter 0 if a card is paid off.</div>
         </div>
       </div>
     );
@@ -3448,7 +3450,7 @@ function MainScreen({transactions: initialTransactions, categories, onStartOver,
       <style>{GLOBAL_CSS}</style>
 
       <div style={{background:"var(--nav-bg)",borderBottom:"1px solid var(--nav-border)",padding:"0 24px",display:isMobile?"none":"flex",alignItems:"center",height:57,flexShrink:0}}>
-        <img src={logo} alt="Abound" style={{height:36,marginRight:24,mixBlendMode:"screen"}}/>
+        <img src={logo} alt="Abound" style={{height:36,marginRight:24,mixBlendMode:"var(--logo-blend)"}}/>
         <button onClick={()=>setActiveTab("cashflow")} style={{padding:"0 18px",height:"100%",border:"none",borderBottom:activeTab==="cashflow"?`2px solid ${PURPLE}`:"2px solid transparent",background:"none",fontSize:13,fontWeight:activeTab==="cashflow"?700:500,color:activeTab==="cashflow"?"var(--nav-tab-active)":"var(--nav-tab-inactive)",cursor:"pointer",transition:"all 0.2s",display:"flex",alignItems:"center",gap:5}}>
           <svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" d="M3 15l4-6 4 3 4-8"/></svg>Cash Flow
         </button>
@@ -3508,13 +3510,13 @@ function MainScreen({transactions: initialTransactions, categories, onStartOver,
       {activeTab==="cashflow"&&showReviewPrompt&&!isMobile&&(()=>{
         const otherCount=transactions.filter(t=>t.category==="Other Payments").length;
         return(
-        <div style={{background:"linear-gradient(135deg,rgba(99,102,241,0.18),rgba(139,92,246,0.14))",borderBottom:"1px solid rgba(99,102,241,0.25)",padding:"10px 24px",display:"flex",alignItems:"center",gap:16,flexShrink:0}}>
+        <div style={{background:"var(--banner-bg)",borderBottom:"1px solid rgba(99,102,241,0.25)",padding:"10px 24px",display:"flex",alignItems:"center",gap:16,flexShrink:0}}>
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" flexShrink="0"><circle cx="9" cy="9" r="5" stroke="#a5b4fc" strokeWidth="1.8"/><path d="M14 14l3 3" stroke="#a5b4fc" strokeWidth="1.8" strokeLinecap="round"/></svg>
           <div style={{flex:1}}>
-            <div style={{fontWeight:700,color:"#e0e7ff",fontSize:13}}>{otherCount>0?`${otherCount} transaction${otherCount!==1?"s":""} need${otherCount===1?"s":""} a category`:"Double-check your categories"}</div>
-            <div style={{color:"#818cf8",fontSize:12}}>{otherCount>0?"These are in 'Other Payments' — sorting them improves your forecast.":"A quick review makes your forecast dramatically more accurate."}</div>
+            <div style={{fontWeight:700,color:"var(--banner-title)",fontSize:13}}>{otherCount>0?`${otherCount} transaction${otherCount!==1?"s":""} need${otherCount===1?"s":""} a category`:"Double-check your categories"}</div>
+            <div style={{color:"var(--banner-sub)",fontSize:12}}>{otherCount>0?"These are in 'Other Payments' — sorting them improves your forecast.":"A quick review makes your forecast dramatically more accurate."}</div>
           </div>
-          <button onClick={goToReview} style={{padding:"7px 16px",background:"rgba(99,102,241,0.25)",color:"#a5b4fc",border:"1px solid rgba(99,102,241,0.4)",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",flexShrink:0}}>Review now →</button>
+          <button onClick={goToReview} style={{padding:"7px 16px",background:"rgba(99,102,241,0.25)",color:"var(--banner-btn)",border:"1px solid rgba(99,102,241,0.4)",borderRadius:8,fontSize:13,fontWeight:700,cursor:"pointer",flexShrink:0}}>Review now →</button>
           <button onClick={()=>setShowReviewPrompt(false)} aria-label="Dismiss" style={{fontSize:18,color:"#4b5563",background:"none",border:"none",cursor:"pointer",flexShrink:0}}>×</button>
         </div>
         );
@@ -4032,6 +4034,7 @@ function CashFlowScreen({transactions, categories, onGoToReview, showReviewPromp
     borderLeft4:"2px solid #374151",totBg:"#111827",
     catText:"#c7d2fe",catRowBorder:"#13112a",dimBorder:"#2d2a6e",dimBorderMid:"#1a1830",
     actualHdrBg:"#1e1b4b",actualHdrText:"#c7d2fe",actualHdrBorder:"#2d2a6e",
+    accentText:"#e0e7ff",accentSoft:"#a5b4fc",faintText:"rgba(255,255,255,0.45)",
     budgetInputBg:"#0f0e1a",budgetInputColor:"#e0e7ff",budgetSpendColor:"#e0e7ff",
     progressTrack:"rgba(255,255,255,0.07)",
     tooltipBg:"#1e1b38",tooltipBorder:"#4338ca",tooltipColor:"#c7d2fe",
@@ -4047,7 +4050,8 @@ function CashFlowScreen({transactions, categories, onGoToReview, showReviewPromp
     cashBalRow:"#f0f4f8",forecastArea:"#ede9fe",forecastCell:"rgba(99,102,241,0.04)",
     borderLeft4:"2px solid #c7d2fe",totBg:"#f5f3ff",
     catText:"#374151",catRowBorder:"#eceaf5",dimBorder:"#ddd6fe",dimBorderMid:"#eceaf5",
-    actualHdrBg:"#6366f1",actualHdrText:"#ffffff",actualHdrBorder:"rgba(99,102,241,0.3)",
+    actualHdrBg:"#e0e7ff",actualHdrText:"#312e81",actualHdrBorder:"#c7d2fe",
+    accentText:"#4338ca",accentSoft:"#4f46e5",faintText:"#64748b",
     budgetInputBg:"#f8f9fa",budgetInputColor:"#1e1b4b",budgetSpendColor:"#1e1b4b",
     progressTrack:"rgba(0,0,0,0.07)",
     tooltipBg:"#ffffff",tooltipBorder:"#c7d2fe",tooltipColor:"#374151",
@@ -5981,7 +5985,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
             <thead ref={theadRef} style={{position:"sticky",top:0,zIndex:5}}>
               <tr style={{background:T.theadB}}>
                 <th data-sticky-hdr style={{padding:isMobile?"10px 6px":"10px 12px",textAlign:"left",position:"sticky",left:0,top:0,zIndex:6,background:T.theadA,whiteSpace:"nowrap",overflow:"hidden",maxWidth:isMobile?108:130}}>
-                  {!isMobile&&<img src={logo} alt="" style={{height:20,verticalAlign:"middle",marginRight:6,mixBlendMode:"screen"}}/>}
+                  {!isMobile&&<img src={logo} alt="" style={{height:20,verticalAlign:"middle",marginRight:6,mixBlendMode:isDark?"screen":"multiply"}}/>}
                   <span style={{fontSize:12,fontWeight:800,color:T.text,verticalAlign:"middle"}}>Cash Flow</span>
                 </th>
                 <th style={{background:T.theadA,borderRight:`1px solid ${T.border2}`,width:0,padding:0}}/>
@@ -5997,7 +6001,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 })}
                 <th style={{padding:"8px 10px",fontSize:10,fontWeight:700,color:"rgba(99,102,241,0.5)",textAlign:"right",background:T.totBg,borderLeft:T.borderLeft4,borderRight:T.borderLeft4,whiteSpace:"nowrap"}}>
                   {isPro&&!isMobile
-                    ?<button onClick={toggleForecastExpanded} style={{padding:"2px 8px",fontSize:11,fontWeight:700,background:"none",border:"1px solid rgba(99,102,241,0.4)",borderRadius:8,color:"#e0e7ff",cursor:"pointer",lineHeight:1.7,letterSpacing:"0.01em",whiteSpace:"nowrap"}}>
+                    ?<button onClick={toggleForecastExpanded} style={{padding:"2px 8px",fontSize:11,fontWeight:700,background:"none",border:"1px solid rgba(99,102,241,0.4)",borderRadius:8,color:T.accentText,cursor:"pointer",lineHeight:1.7,letterSpacing:"0.01em",whiteSpace:"nowrap"}}>
                         {forecastExpanded?"⤡ 6 weeks":"⤢ 12 weeks"}
                       </button>
                     :!isPro&&!isMobile&&previewCollapsed
@@ -6018,7 +6022,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                   return<th key={w.key} data-tour="forecast" style={{padding:isPreview?"2px 0":"2px 10px 5px",fontSize:10,fontWeight:400,color:`rgba(99,102,241,${op*0.7})`,textAlign:"right",background:T.forecastCell,borderRight:isLast?"none":`1px dashed ${T.border2}`,whiteSpace:"nowrap",...blurStyle(i)}}>
                     {isPreview?null
                       :i<elapsedCount?<span title="This week has passed but isn't on your statement yet — figures are forecast, not actual." style={{fontSize:9,fontWeight:700,color:"#fbbf24",letterSpacing:"0.04em",cursor:"help"}}>ESTIMATED</span>
-                      :i===elapsedCount&&elapsedCount>0?<span style={{fontSize:9,fontWeight:700,color:"#a5b4fc",letterSpacing:"0.04em"}}>THIS WEEK</span>
+                      :i===elapsedCount&&elapsedCount>0?<span style={{fontSize:9,fontWeight:700,color:T.accentSoft,letterSpacing:"0.04em"}}>THIS WEEK</span>
                       :<>&nbsp;</>}
                   </th>;
                 })}
@@ -6053,9 +6057,9 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                 const todayTip=weekEnd=>`Balance as of today (${todayLabel}), not the end of this week.${weekEnd!=null?` Forecast for Sunday: ${fmtMoney(weekEnd)}.`:""} Later weeks carry on from the forecast.`;
                 const TodayBadge=({weekEnd})=>(
                   <span onMouseEnter={e=>{const r=e.currentTarget.getBoundingClientRect();showTooltip(todayTip(weekEnd),r.left-160,r.bottom+6);}} onMouseLeave={()=>setTooltip(null)}
-                    style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:14,height:14,borderRadius:"50%",background:"rgba(165,180,252,0.18)",border:"1px solid rgba(165,180,252,0.5)",color:"#c7d2fe",fontSize:9,fontWeight:800,marginRight:6,cursor:"help",verticalAlign:"middle"}}>?</span>
+                    style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:14,height:14,borderRadius:"50%",background:"rgba(99,102,241,0.15)",border:"1px solid rgba(99,102,241,0.5)",color:T.accentSoft,fontSize:9,fontWeight:800,marginRight:6,cursor:"help",verticalAlign:"middle"}}>?</span>
                 );
-                const TodayTag=()=><div style={{fontSize:8.5,fontWeight:700,letterSpacing:"0.06em",color:"#a5b4fc",marginTop:2}}>TODAY</div>;
+                const TodayTag=()=><div style={{fontSize:8.5,fontWeight:700,letterSpacing:"0.06em",color:T.accentSoft,marginTop:2}}>TODAY</div>;
                 return(
                   <tr data-tour="cashbalance" style={{position:"sticky",top:theadH,zIndex:3,background:cbg,borderBottom:"2px solid rgba(99,102,241,0.55)",transition:"box-shadow 0.3s",animation:highlightCashBal?"cashBalPulse 1.2s ease-in-out 2":"none"}}>
                     <td data-sticky-label colSpan={2} style={{padding:"12px 12px",fontSize:13,fontWeight:800,letterSpacing:"0.03em",color:isDark?"#a5b4fc":"#4338ca",cursor:"help",background:cbg,whiteSpace:"nowrap"}}
@@ -6069,7 +6073,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
                       </td>
                     );})}
                     <td style={{padding:"4px 8px",background:cbg,borderLeft:`2px solid ${T.border2}`,borderRight:`2px solid ${T.border2}`,textAlign:"right",verticalAlign:"middle"}}>
-                      {runway!=null&&runway>0&&<div style={{fontSize:10,color:"rgba(255,255,255,0.45)",whiteSpace:"nowrap"}}>{`~${runway} wk${runway!==1?"s":""} runway`}</div>}
+                      {runway!=null&&runway>0&&<div style={{fontSize:10,color:T.faintText,whiteSpace:"nowrap"}}>{`~${runway} wk${runway!==1?"s":""} runway`}</div>}
                     </td>
                     {visibleForecastWeeks.map((_,i)=>{const isToday=i===todayFcstIdx;const v0=combinedClosingBalances.forecast[i];const v=isToday?cashTodayEst:v0;return(
                       <td key={i} style={{padding:"12px 10px",textAlign:"right",fontSize:15,fontWeight:800,color:v===null?"#4b5563":v>=0?"#10b981":"#ef4444",background:v!==null&&v>=0?"rgba(16,185,129,0.06)":"rgba(239,68,68,0.06)",borderRight:`1px solid ${T.border2}`,fontVariantNumeric:"tabular-nums",boxShadow:isToday?"inset 0 0 0 1.5px rgba(165,180,252,0.45)":"none",...blurStyle(i)}}>

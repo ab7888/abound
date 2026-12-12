@@ -5309,6 +5309,7 @@ const tdAmt=(color,isForecast,bold,forecastIdx,isOverBudget)=>({padding:"5px 10p
               onChange={e=>setIncomeFormState(s=>({...s,data:{...s.data,recurrence:e.target.value}}))}
               style={{...inpStyle,width:"100%",marginBottom:8,boxSizing:"border-box"}}>
               <option value="none">One-time</option>
+              <option value="none">One-off</option>
               <option value="weekly">Weekly</option>
               <option value="biweekly">Bi-weekly</option>
               <option value="monthly">Monthly</option>
